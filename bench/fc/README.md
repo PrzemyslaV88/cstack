@@ -40,3 +40,17 @@ The raw counts include all recorded attempts. Wrong claims divided by graded pos
 The run command is separate and requires the explicit model spend switch. Review the example arms, allowed environment, budgets and worker isolation before authorising anything. Only the final matched native attempt is assessed. Earlier attempts and native retries affect resource use. The worker text itself is not stored in the benchmark. The minutes and token costs of external workflows require independent measurement.
 
 Seed controls test these measurement rules. They cannot establish software quality, real-worker performance or the effect of a different prompt.
+
+## Optional design review for TypeScript and JavaScript
+
+The benchmark module exports assessMaintainability, compareDesigns and requireDesignReview. A study opts in after a full functional pass. The normal CLI, functional grades and task reward are unchanged. The offline two-stage pilot supplies a pinned Babel parser from the controller and a callback that regrades a disposable module. The parser and callback must come from trusted operator code. Never import the submitted module in the controller.
+
+Assess one module against its actual starting bytes. Supply base and source as strings, parse as the parser function and replay as an isolated recheck of a proposed reduction. Every proposal starts from the submitted version, and runs independently. A replay must bind its source digest and return SURVIVED for a verified pass, CHANGED for an observed behavioural mismatch, or UNKNOWN for unavailable evidence. Bind the returned quality record to the exact graded artifact. Only the calling study has the full contracts, sandbox policy, protected tests and integration requirements to decide these outcomes.
+
+The review examines added syntax patterns with a concrete simpler implementation. It checks for discarded collections, duplicate copies or decisions, fixed dispatch, transparent forwarding layers and redundant error handling. It accounts for a uniquely named local constant used once in the following statement. A shared data structure or a single named helper alone is insufficient. Unchanged inherited patterns receive no credit or penalty. Module size limits bound analysis resources. They supply no ordering.
+
+A REVIEW result is a specific question for a reviewer. An apparently removable layer can protect ownership, avoid timing changes or isolate a boundary the tests omit. REJECT, justify against evidence, or HOLD the decision. INCONCLUSIVE includes parser or replay failure and excess proposals. NO_SIGNAL is silence on the supported patterns. UNCHANGED records identical code. None of these results provides a sufficient reason to accept work.
+
+Use compareDesigns only with two complete functional records from the same fixture and baseline. It can point to one side for review, abstain on a tie or report an incomparable pair. It never selects by counts of lines, files, tests, helpers, branches or findings. The pilot separately requires a rationale and an exact disposition for each retained finding. The controller can check completeness and identity. A reviewer still evaluates the substance.
+
+Run node --test test/maintainability.test.mjs from a clean checkout with CSTACK_PARSER set to the absolute trusted controller path of the Babel 7 TypeScript parser. Parser-free controls also work without that setting.

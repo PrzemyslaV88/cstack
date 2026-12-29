@@ -291,3 +291,6 @@ async function main(argv) {
   else { console.error('Usage: fc.mjs run|import|report (see header)'); process.exitCode = 2; }
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2)).catch(e => { console.error('fc: ' + e.message); process.exitCode = 1; });
+
+// Optional operator API. Adding review evidence never changes a functional grade.
+export {assessMaintainability, compareDesigns, requireDesignReview} from './maintainability.mjs';
