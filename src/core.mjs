@@ -145,6 +145,8 @@ function deliveryDecision(run) {
   }
   return ['VERIFIED', 'All required outcomes have current evidence against the sealed candidate'];
 }
+export const coverageAdvice = 'Assert only the requested public behavior. Use stable inputs and check each required effect without assuming incidental wording, ordering or internal structure. Vary one input to catch a fix that only handles the example. Include a nearby case that must keep working.';
+
 // Keep full evidence in the report. Give the worker the counterexample before
 // the driver, which can be longer than the entire feedback budget.
 function probeFeedback(run) {
@@ -168,6 +170,15 @@ function probeFeedback(run) {
   failed.sort((a,b) => Number(b.kind === 'REGRESSION') - Number(a.kind === 'REGRESSION'));
   lines.push(...failed.slice(0,6).map(f => f.text));
   if (failed.length > 6) lines.push(`Plus ${failed.length - 6} other failing cases.`);
+  if (run.attempts.length) {
+    // Show the other side of the decision without disclosing passing inputs or outputs.
+    const terms = id => id.toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length > 2);
+    const failing = new Set(failures.flatMap(c => run.results[c.id].details.filter(d => !d.pass).flatMap(d => terms(d.id))));
+    const keep = changes.filter(c => c.change === 'FIXED' || c.change === 'PRESERVED')
+      .map(c => ({ key: c.criterion+'/'+c.id, score: terms(c.id).filter(t => failing.has(t)).length }))
+      .sort((a,b) => b.score - a.score);
+    if (keep.length) lines.push('Keep passing: ' + keep.slice(0,6).map(c => c.key).join(', '));
+  }
   for (const c of failures) lines.push(`${c.id}: FAIL. Command: ${JSON.stringify(c.argv)}`);
   return redact(lines.join('\n'));
 }
@@ -176,7 +187,8 @@ export function promptFor(run, task, context) {
   const previous = run.attempts.filter(a => a.task_id === task.id);
   const advice = run.contract.type === 'INVESTIGATE' ? '' :
     'Find the first wrong decision and the assumption behind it. Trace other paths enforcing the same rule. Share identical decisions, keep distinct policies separate. Test the interaction and a nearby working case. Justify added complexity with a requirement or measurement. Before removing a copy or guard, test ownership, timing or permission as relevant.' +
-    (previous.length ? ' Revise your diagnosis using the failed example. Keep earlier fixes and name any untested assumption.' : '');
+    (previous.length ? ' Revise your diagnosis using the failed example. Keep earlier fixes and name any untested assumption.' :
+      ' When tests are in scope, add a small standalone regression test that fails by assertion before the fix. Use direct assertions on the public API. Keep speculative edge cases separate. ' + coverageAdvice);
   if(run.contract.schema_version===3){
     const continuing = run.thread_id && previous.length && previous.at(-1).after === run.snapshot?.source_digest;
     const mandatory=[run.contract.type==='INVESTIGATE'?'Deliver the requested investigation.':'Deliver the requested behavior.',
@@ -191,7 +203,9 @@ export function promptFor(run, task, context) {
     requireThat(Buffer.byteLength(mandatory)<=8000,'Mandatory prompt exceeds reserved budget');
     const feedback=utf8Lines(probeFeedback(run),5800);
     const meta=utf8Lines(`Context policy: ${context.policy}; partial coverage: ${context.coverage?.partial||false}; omitted explicit: ${context.omitted_explicit?.length||0}\nSelected: ${context.files.join(', ')}\nPrevious attempt: ${previous.at(-1)?.reason||'none'}\nUnchanged excerpts in this thread are omitted. Full context is sent to a new thread.\nReport diagnosis and blockers; prose is not a completion signal.`,1800-Buffer.byteLength(advice)-2);
-    const focus = 'Batch related reads, edits and tests. Use the evidence below to avoid repeated exploration. Check the failure and its nearest working neighbour together. For permission or identity decisions, keep the action fixed and vary consent or the person. Report briefly.';
+    const focus = previous.length && run.contract.type !== 'INVESTIGATE'
+      ? 'Correct the failed decision in one focused edit. Use the changed lines below first. Batch any missing reads once. Check the failing case and its working neighbour together. The controller reruns all checks. Skip repeated exploration and suite runs. Report briefly.'
+      : 'Use the supplied evidence first. Batch missing reads once, make one focused edit and check the failure and its working neighbour together. The controller runs the full checks. Avoid repeated exploration and suite runs. For permission or identity, vary consent or the person. Report briefly.';
     const prompt=[mandatory,focus,feedback,advice,context.text,meta].join('\n\n');requireThat(Buffer.byteLength(prompt)<=32000,'Prompt byte limit exceeded');return prompt;
   }
   const resuming = Boolean(run.thread_id && previous.length);
@@ -299,7 +313,10 @@ export async function processRun(input, { home = dataHome(), worker, signal, aft
       if (!canSpend(limits)) break;
       const agent = worker ? null : workerFor(run.contract);
       if (agent) run.auth = await agent.preflight();
-      const context = await measure('context_ms', () => run.contract.schema_version===3?buildContext(run.worktree,run.contract,{results:run.results,previous:run.context_sent,thread:run.thread_id,conventions:run.project_profile?.conventions||[]}):codeMap(run.worktree, run.contract.goal, { maxFiles: 12, maxBytes: 40_000 }));
+      const last = run.attempts.at(-1);
+      const retry = last?.task_id === task.id && last.after === run.snapshot.source_digest && !last.alternate
+        ? { before: join(home,'runs',run.id,'snapshots',last.before), after: run.snapshot.path, paths: run.changed_paths } : null;
+      const context = await measure('context_ms', () => run.contract.schema_version===3?buildContext(run.worktree,run.contract,{results:run.results,previous:run.context_sent,thread:run.thread_id,conventions:run.project_profile?.conventions||[],retry}):codeMap(run.worktree, run.contract.goal, { maxFiles: 12, maxBytes: 40_000 }));
       if(context.manifest){const stored=await immutableJson(join(home,'runs',run.id,'contexts'),{...context,text:context.text});context.artifact=stored.path;}
       if (remaining() <= 0 || signal?.aborted) { stop('BUDGET_EXHAUSTED', 'Run deadline reached before worker admission'); break; }
       const prompt = promptFor(run, task, context);

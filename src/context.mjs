@@ -1,4 +1,6 @@
 import {posix} from 'node:path';import {repository} from './repository.mjs';import {dependencyGraph,focusedCodeMap} from './code-map.mjs';import {tokens,importsOf,importResolver} from './imports.mjs';import {testPath} from './file-policy.mjs';import {compareText,digestOf} from './util.mjs';
+import { join } from 'node:path';
+import { command } from './process.mjs';
 const stops=new Set('the and for with this that from fix bug error test'.split(' '));
 export const goalTerms=goal=>[...new Set((goal.toLowerCase().match(/[a-z_][a-z0-9_]{2,}/g)||[]).filter(x=>!stops.has(x)))];
 export function utf8Lines(text,limit){let result='';for(const line of text.split('\n')){if(Buffer.byteLength(result+line+'\n')>limit)break;result+=line+'\n';}return result;}
@@ -25,7 +27,16 @@ async function failingProbeFiles(reader, criteria, results) {
  }
  return [...files].slice(0,12);
 }
-export async function buildContext(repo,contract,{results={},previous=null,thread=null,maxGraphFiles=2000,conventions=[]}={}){
+// Only take line numbers from the last sealed edit. Excerpts still come from
+// the normal filtered reader and share the usual file and prompt limits.
+async function changedLines(retry, path) {
+ const diff = await command(['git','diff','--no-index','--no-ext-diff','--no-textconv','--no-color','-U0','--',
+   join(retry.before,path),join(retry.after,path)], {cwd:retry.after,timeoutMs:1500,outputLimit:64000});
+ if (diff.code !== 1 || diff.truncated || diff.timedOut) return [];
+ return [...diff.stdout.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/gm)]
+   .map(m => ({line:Math.max(1,Number(m[1])),kind:'last-edit'}));
+}
+export async function buildContext(repo,contract,{results={},previous=null,thread=null,maxGraphFiles=2000,conventions=[],retry=null}={}){
  const settings=contract.context||{policy:'filename-v1',files:[],frames:[],symbols:[]};
  // Ablation: send no controller-selected excerpts; the worker explores the repository itself.
  if(settings.policy==='none')return {policy:'none',files:[],edges:[],text:'',manifest:[],bytes:0,digest:digestOf([]),coverage:{partial:false},omitted_explicit:[]};
@@ -60,7 +71,23 @@ export async function buildContext(repo,contract,{results={},previous=null,threa
  if(fallback){choose(rows.filter(r=>r.reasons.some(x=>x.signal==='exact-identifier')),12);choose(fallback.files.map(p=>rows.find(r=>r.path===p)).filter(Boolean),12);}
  choose(rows.filter(r=>r.test&&r.score>0),Math.max(0,3-selected.filter(r=>r.test).length));choose(rows.filter(r=>!r.test),Math.max(0,8-selected.filter(r=>!r.test).length));choose(rows,12);selected.sort((a,b)=>b.score-a.score||compareText(a.path,b.path));
  const prior=previous?.thread===thread&&thread?new Map(previous.manifest.map(x=>[x.path,x.sha256])):new Map();const manifest=[],pieces=new Map();let bytes=0;
- for(const row of selected){const lines=row.source.split('\n'),windows=[];for(const p of row.points){const start=Math.max(1,p.line-8),end=Math.min(lines.length,p.kind==='fallback'?p.line+19:p.line+8);if(start>end)continue;const overlap=windows.find(w=>start<=w.end+1&&end>=w.start-1);if(overlap){overlap.start=Math.min(overlap.start,start);overlap.end=Math.max(overlap.end,end);}else if(windows.length<3)windows.push({start,end,kind:p.kind});}
+ if(retry){
+  const edited=selected.filter(r=>!r.test && retry.paths.includes(r.path) && prior.get(r.path)!==r.sha256);
+  for(const row of edited.slice(0,3)){
+   const points=await changedLines(retry,row.path);
+   if(!points.length)continue;
+   row.points=[...row.points.filter(p=>p.kind==='trace'),...points,...row.points.filter(p=>p.kind!=='trace')];
+   row.reasons.push({signal:'last-edit lines '+points.slice(0,8).map(p=>p.line).join(','),score:0});
+  }
+ }
+ for(const row of selected){const lines=row.source.split('\n'),windows=[];for(const p of row.points){
+  const radius=p.kind==='last-edit'?3:8;
+  const start=Math.max(1,p.line-radius),end=Math.min(lines.length,p.kind==='fallback'?p.line+19:p.line+radius);
+  if(start>end)continue;
+  const overlap=windows.find(w=>start<=w.end+1&&end>=w.start-1);
+  if(overlap){overlap.start=Math.min(overlap.start,start);overlap.end=Math.max(overlap.end,end);}
+  else if(windows.length<3)windows.push({start,end,kind:p.kind});
+ }
   manifest.push({path:row.path,sha256:row.sha256,score:row.score,reasons:row.reasons,unchanged:prior.get(row.path)===row.sha256,windows,emitted_bytes:0,omitted_lines:0});pieces.set(row.path,[]);
  }
  for(let pass=0;pass<3;pass++)for(const row of selected){const m=manifest.find(m=>m.path===row.path),w=m.windows[pass];if(!w||m.unchanged)continue;

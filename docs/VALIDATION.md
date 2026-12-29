@@ -1,5 +1,15 @@
 # Validation records
 
+## 0.9 repair checks
+
+The macOS release run on 29 December 2026 passed all 277 Node tests, 90 benchmark tests and four offline Python grader tests. The packaged plugin passed the 33 targeted tests below. No tests were skipped. Syntax checks for 121 JavaScript modules, the plugin build and the offline demo also passed.
+
+Run `node --test test/retry-coverage.test.mjs test/efficient-repair.test.mjs test/follow-up.test.mjs test/context.test.mjs test/repair-learning.test.mjs` to exercise the retry and coverage changes.
+
+The [0.9 tests](../test/retry-coverage.test.mjs) use a worker that breaks an existing example deep in a source file. The correction must receive that changed line, preserve a passing neighbour and pass every check on the new snapshot. Separate cases cover fallback when the old file is missing, excluded files, disabled context, byte limits and keeping private inputs and passing outputs out of the hints.
+
+These scripted checks establish what the controller does. To measure worker test quality, run each added test against the submitted fix, other correct implementations and known broken versions. Count a detection only when the valid versions pass and an assertion rejects the fault. Compare total worker tokens on identical failed edits, including unsuccessful corrections.
+
 ## 0.8 repair checks
 
 The macOS release run on 29 December 2026 passed 273 Node tests, 90 benchmark tests with the pinned Harbor revision and four offline grader tests. The packaged runtime passed all 17 tests from the two files below. No tests were skipped in these runs. The checks used Node 24.7.0, Python 3.11 for the project fixtures, Python 3.12 for Harbor and the host sandbox. The plugin build, syntax check and model-free demo also passed.

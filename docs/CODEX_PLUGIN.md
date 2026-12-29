@@ -1,6 +1,6 @@
 # cStack for Codex
 
-cStack 0.8.0 is packaged as a local Codex plugin. It includes the controller runtime
+cStack 0.9.0 is packaged as a local Codex plugin. It includes the controller runtime
 and five skills. Repairs use the existing ChatGPT Codex sign-in, Git and the project's
 own installed dependencies inside an OS sandbox (no Docker);
 there is no separate service or automatic API-key billing fallback.

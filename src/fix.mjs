@@ -21,7 +21,7 @@ import { workers, workerNames } from './workers.mjs';
 import { classifyUsage } from './usage.mjs';
 import { loadRun, lastAppliedFix } from './store.mjs';
 import { observedCases, caseCounts, probeChanges } from './verification.mjs';
-import { effectiveStatus, reviewDetails, outcomeOf } from './core.mjs';
+import { effectiveStatus, reviewDetails, outcomeOf, coverageAdvice } from './core.mjs';
 import { atomicJson, readJson } from './artifacts.mjs';
 import { CstackError, requireThat, dataHome, exactKeys, safeId, digestOf } from './util.mjs';
 
@@ -38,6 +38,8 @@ export function draftPrompt(goal, { direct = false, retained = 0 } = {}) {
     'Rules: 1-3 probe criteria, 2-8 cases each. argv is an array (no shell) that runs the project\'s own code with its installed runtime (node -e, python -c or a project CLI), reads stdin and prints JSON (expect_json) or exact text (expect_stdout).',
     'Checks run offline in a read-only sandbox from the repository root. Include at least one case that FAILS with today\'s code because of the requested change, and at least one case that already works and must keep working.',
     'Prefer one short driver. Cover each distinct decision. Test an interaction with an earlier rule by varying one condition.',
+    coverageAdvice,
+    'Give each case a short descriptive ID naming the condition and expected outcome. The repair worker sees case IDs but no private inputs.',
     'For permission or intent, pair an allowed action with a similar direct and indirect refusal or cancellation. Include an ordinary request without permission. For identity, keep the action constant and change only the person or scope. For shared data, reuse the original buffer after handoff.',
     'Expected values must come from the requested behavior, not from the current output. Do not add tests, comments or any other file.',
   ].join('\n');

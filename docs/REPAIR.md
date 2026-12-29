@@ -1,4 +1,4 @@
-# Repairing a bug with cStack 0.8
+# Repairing a bug with cStack 0.9
 
 Start in a clean Git checkout. A probe runs a command with a specific input and compares the result with an expected value.
 
@@ -9,6 +9,8 @@ cstack fix "Respect a request to skip search while keeping direct search request
 Codex reads the project and returns JSON directly from a read-only session. Claude Code keeps the temporary checks file. The controller validates both formats and runs each proposed check against the original code before asking for approval.
 
 Review the proposed `cases`. The new checks must demonstrate a failure and a distinct working example. For permissions, compare “Search my archive” with “I would rather you didn't search my archive” and a question that needs no search. For identity, keep the action the same and change only the person or scope. A draft can miss a boundary, so review its expected answers.
+
+Use descriptive case IDs such as `shared-folder-denied` and `shared-folder-allowed`. Keep sensitive details out of these names. When adding a regression test, start with a small public assertion that fails on the original code. Vary one input to challenge a fix that handles only the example. Check the working neighbour and keep speculative edge cases separate.
 
 Use the fix ID from that review, then the run ID and snapshot from the result.
 
@@ -42,7 +44,9 @@ On a Codex resume, cStack subtracts the preceding counter for the same thread. C
 
 `case_counts` compares required probe cases with the original code. The report names each case and shows progress by attempt. A case can pass once, then break again during a later edit. Retry feedback flags that loss separately. A missing, malformed or interrupted observation stays unmeasured. The overall outcome still depends on every required check and any pending review.
 
-For probe failures, the worker gets up to six failing examples with regressions first. The same thread can omit repeated instructions when the snapshot is unchanged. A fresh thread receives the objective and all task requirements. The report keeps the full verification record.
+For probe failures, the worker gets up to six failing examples with regressions first. On retry, cStack also names up to six measured passing cases, favouring IDs that share words with the failures. This hint adds no private inputs or passing outputs. The same thread can omit repeated instructions when the snapshot is unchanged. A fresh thread receives the objective and all task requirements. The report keeps the full verification record.
+
+For an evidence-based retry of the same task, cStack compares the sealed snapshots from the last attempt. It prioritises excerpts near the edited lines in up to three selected implementation files, after explicit trace locations. If no usable diff is available it keeps the normal excerpts. Existing limits of 2,000 bytes per file and 16,000 bytes of context still apply. Earlier requirements remain mandatory, even if their names are absent from the prompt.
 
 The default repair context gives priority to files referenced by failing Node and Python probes and follows nearby imports within its existing size limits. Dynamic calls and unrelated entry points can be missed. Confirm which callers use the rule. Share a decision only when its meaning matches across those callers.
 
