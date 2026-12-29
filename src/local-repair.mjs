@@ -50,6 +50,24 @@ export function localEdits(before, after, hunks, python = false) {
   return edits;
 }
 
+// Repairs and evidence challenges may only vary an existing implementation file.
+export async function implementationEdit(run,path) {
+  const c = run.contract;
+  if (outsideScope(c,run.changed_paths).length) return;
+  if (!/\.(?:[cm]?[jt]s|py)$/.test(path) || testPath(path) || configPath(path) || credentialPath(path) ||
+      /(^|\/)(\.[^/]+|node_modules|vendor|dist|build|coverage)\//.test(path) ||
+      run.oracle_paths.includes(path) || run.protected_paths?.includes(path) || run.origin?.preexisting_paths?.includes(path) ||
+      c.workspace_inputs.some(x => path === x.destination || path.startsWith(x.destination+'/')) ||
+      c.implementation_paths.length && !matches(path,c.implementation_paths)) return;
+  const pair = [run.initial_snapshot,run.snapshot];
+  const entries = pair.map(s => s.entries.find(e => e.path === path));
+  if (entries.some(e => e?.type !== 'file' || e.bytes > 64000) || entries[0].mode !== entries[1].mode) return;
+  const [before,after] = await Promise.all(pair.map(s => readFile(join(s.path,path),'utf8')));
+  if (hash(before) !== entries[0].sha256 || hash(after) !== entries[1].sha256 || before.includes('\0') || after.includes('\0')) return;
+  const hunks = await changedHunks({before:pair[0].path,after:pair[1].path},path);
+  return {path,before,after,hunks};
+}
+
 // One bounded search after the first failed worker. Keep the worker's proof,
 // usage and worktree untouched until exactly one edit passes the full contract.
 export async function tryLocalRepair(run, { home, runner, signal, remaining, persist }) {
@@ -62,19 +80,9 @@ export async function tryLocalRepair(run, { home, runner, signal, remaining, per
   const working = new Set(changes.filter(x=>['PRESERVED','FIXED'].includes(x.change)).map(x=>x.criterion));
   if (!changes.some(x => x.change === 'REGRESSION' && working.has(x.criterion))) return;
 
-  if (outsideScope(c,run.changed_paths).length) return;
-  const [path] = run.changed_paths;
-  if (!/\.(?:[cm]?[jt]s|py)$/.test(path) || testPath(path) || configPath(path) || credentialPath(path) ||
-      /(^|\/)(\.[^/]+|node_modules|vendor|dist|build|coverage)\//.test(path) ||
-      run.oracle_paths.includes(path) || run.protected_paths?.includes(path) || run.origin?.preexisting_paths?.includes(path) ||
-      c.workspace_inputs.some(x => path === x.destination || path.startsWith(x.destination+'/')) ||
-      c.implementation_paths.length && !matches(path,c.implementation_paths)) return;
-  const pair = [run.initial_snapshot,run.snapshot];
-  const entries = pair.map(s => s.entries.find(e => e.path === path));
-  if (entries.some(e => e?.type !== 'file' || e.bytes > 64000) || entries[0].mode !== entries[1].mode) return;
-  const [before,after] = await Promise.all(pair.map(s => readFile(join(s.path,path),'utf8')));
-  if (hash(before) !== entries[0].sha256 || hash(after) !== entries[1].sha256 || before.includes('\0') || after.includes('\0')) return;
-  const hunks = await changedHunks({before:pair[0].path,after:pair[1].path},path);
+  const change = await implementationEdit(run,run.changed_paths[0]);
+  if (!change) return;
+  const {path,before,after,hunks} = change;
   const edits = localEdits(before,after,hunks,path.endsWith('.py'));
   if (!edits.length) return;
   requireThat(await fingerprint(run.worktree,c) === attempt.after, 'Candidate changed before local repair','INTEGRITY');

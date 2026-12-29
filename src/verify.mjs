@@ -112,13 +112,14 @@ export async function summarizeVerify(run, home = dataHome()) {
   else if (run.verify?.imported && failing.length && /Attempt cap|identical failure|still fails|Acceptance failed/.test(run.reason || '')) reason = 'Required checks fail on this change: ' + failing.map(f => `${f.id} (${f.status})`).join(', ');
   else reason = run.reason || 'Verification did not complete';
   const outcome = outcomeOf(status);
-  const next = outcome === 'done' ? `Report done. Right before commit, push or merge, run: cstack verify --check ${run.id}`
+  const next = outcome === 'done' ? `Report the checked outcomes and the limits of the evidence. Before commit, push or merge, run: cstack verify --check ${run.id}`
     : outcome === 'needs_you' ? (review.pending.length ? 'A person must review the named items, then run: ' + review.pending.map(p => `cstack approve ${run.id} --criterion ${p.criterion} --snapshot ${run.snapshot?.source_digest} --note "..."`).join(' ; ') + ` ; then cstack resume ${run.id}` : 'Strengthen the checks, then run verify again.')
     : 'Do not report done. Fix the change (or the environment problem named in the reason) and run verify again.';
   return { schema_version: 1, id: run.id, outcome, status, reason, next_action: next,
     base: run.verify?.base || run.base, checks_file: run.verify?.checks || null,
     baseline_reproduced: run.contract.type === 'FIX' ? baseline === 'FAIL' : null,
     probe_baseline: baseline, probe_changes: changes, case_counts: caseCounts(changes),
+    confidence:review.confidence,
     checks: Object.fromEntries(run.contract.criteria.map(c => [c.id, { required: c.required, kind: c.kind, baseline: run.baseline[c.id]?.status || 'NOT_RUN', change: run.results[c.id]?.status || 'NOT_RUN' }])),
     ...(review.allowed_paths ? {allowed_paths:review.allowed_paths,out_of_scope:review.out_of_scope} : {}),
     failing, changed_paths: run.changed_paths || [], review: { pending: review.pending, additive_test_changes: review.additive_test_changes, test_changes: review.test_changes },
@@ -140,5 +141,6 @@ export async function verifyCheck(id, { repo, home = dataHome() } = {}) {
     : status === 'VERIFIED' ? 'The tree is exactly the verified change and its evidence is current.'
     : status === 'STALE_EVIDENCE' ? 'The verified evidence is no longer current (verifier, sandbox or dependencies changed); run verify again.'
     : 'The verified change did not pass: ' + status;
-  return { schema_version: 1, id, outcome, status, tree_matches: matches, reason, base: run.verify.base, head: now.head, verified_inventory: run.verify.imported?.inventory_digest || null, current_inventory: now.inventory_digest };
+  const {confidence}=reviewDetails(run,matches?status:'STALE_EVIDENCE');
+  return { schema_version: 1, id, outcome, status, confidence, tree_matches: matches, reason, base: run.verify.base, head: now.head, verified_inventory: run.verify.imported?.inventory_digest || null, current_inventory: now.inventory_digest };
 }

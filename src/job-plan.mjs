@@ -1,5 +1,5 @@
 import {evidenceLines} from './cli-output.mjs';
-import {requirementEvidence} from './requirements.mjs';
+import {evidenceSummary} from './requirements.mjs';
 import {nodeTestFiles} from './setup.mjs';
 import {workers,workerNames} from './workers.mjs';
 import {writeFile,readFile} from 'node:fs/promises';import {join,resolve} from 'node:path';import {repository} from './repository.mjs';import {validateProfile,storeProfile} from './project-profile.mjs';import {checkEnvironment} from './environment-plan.mjs';import {readJson,newOutputDirectory} from './artifacts.mjs';import {normalizeContract} from './contracts.mjs';import {captureOrigin} from './snapshot.mjs';import {observedCases,verifierIdentity} from './verification.mjs';import {analyzeTrace} from './stack-analysis.mjs';import {readTraceFile} from './analysis-report.mjs';import {requireThat,exactKeys,digestOf,json,dataHome,hash} from './util.mjs';
@@ -41,8 +41,8 @@ export async function createJobPlan({repo,profilePath,acceptancePath,goal,output
  await storeProfile(profile,reader.root,home);const {beginRun,prepareBaseline}=await import('./core.mjs');const baseline=await beginRun({repo:reader.root,contract,home,planning:true,draftIds});baseline.journey=[{phase:'contract_planning',start_at:planningAt,end_at:new Date().toISOString(),duration_ms:performance.now()-planningStart,status:'COMPLETED',leaf:true}];await prepareBaseline(baseline,{home,signal});
  const reproduced=contract.criteria.some(c=>c.required&&c.kind==='probe'&&baseline.results[c.id]?.status==='FAIL');const pendingManual=contract.criteria.some(c=>c.required&&c.kind==='manual');
  const error=Object.values(baseline.results).some(p=>['ERROR','STALE'].includes(p.status));
- const requirements=requirementEvidence(contract,draftIds,baseline.results);
- const missing=requirements.some(row=>row.status==='MISSING');
+ const evidence=evidenceSummary(contract,draftIds,baseline.results);
+ const missing=evidence.requirements?.some(row=>row.status==='MISSING');
  const problem=automaticDraft && reproduced && !error ? draftProblem(contract.criteria,baseline.results,retainedIds) : null;
  const ready=!missing&&!problem&&!error&&baseline.status!=='ALREADY_SATISFIED'&&(contract.type!=='FIX'||reproduced||pendingManual);
  const code=error?'BASELINE_ERROR':missing?'MISSING_REQUIREMENT':baseline.status==='ALREADY_SATISFIED'?'ALREADY_SATISFIED':problem || (ready?'PLAN_READY':'FAILURE_NOT_REPRODUCED');
@@ -50,8 +50,8 @@ export async function createJobPlan({repo,profilePath,acceptancePath,goal,output
   worker:contract.worker,model:contract.model||'worker-default',reasoning:contract.reasoning,context_policy:contract.context.policy,versions,verifier_identity:await verifierIdentity(),baseline:contract.criteria.map(c=>({id:c.id,status:baseline.results[c.id]?.status||'NOT_RUN'})),next_action:ready?'Run this frozen plan with its exact digest.':code==='ALREADY_SATISFIED'?'Configured outcomes already pass; no fix or worker spend was demonstrated.':'Resolve the stated baseline/setup issue and create a new plan.'};
  const directory=await newOutputDirectory(output,[reader.root,baseline.worktree]);
  for(const [name,value] of [['plan.json',plan],['contract.json',contract],['profile.json',profile],['local.json',{root:reader.root,baseline_run:baseline.id,home:resolve(home)}],['journey.json',{phases:baseline.journey,plan_duration_ms:performance.now()-planningStart,setup_to_ready_plan_ms:null,note:'Separate setup invocation and unmeasured user time are not inferred.'}]])await writeFile(join(directory,name),json(value),{flag:'wx',mode:0o600});
- await writeFile(join(directory,'plan.md'),`# Repair plan\n\n${goal}\n\nStatus: ${code}\n\n${plan.next_action}\n\nModel: ${plan.model}; context: ${plan.context_policy}\n\n${plan.baseline.map(c=>'- '+c.id+': '+c.status).join('\n')}\n\n${evidenceLines({requirements,allowed_paths:contract.allowed_paths}).map(line=>'- '+line).join('\n')}\n\nBaseline evidence run: ${baseline.id}\n\nThe execution baseline is checked again. The worker and the verifier share the project's installed dependencies.\n`,{flag:'wx',mode:0o600});
- return {...(draftIds?{requirements}:{}),plan:join(directory,'plan.json'),digest:digestOf(plan),ready,code,next_action:plan.next_action,baseline_run:baseline.id};
+ await writeFile(join(directory,'plan.md'),`# Repair plan\n\n${goal}\n\nStatus: ${code}\n\n${plan.next_action}\n\nModel: ${plan.model}; context: ${plan.context_policy}\n\n${plan.baseline.map(c=>'- '+c.id+': '+c.status).join('\n')}\n\n${evidenceLines({...evidence,allowed_paths:contract.allowed_paths}).map(line=>'- '+line).join('\n')}\n\nBaseline evidence run: ${baseline.id}\n\nThe execution baseline is checked again. The worker and the verifier share the project's installed dependencies.\n`,{flag:'wx',mode:0o600});
+ return {...evidence,plan:join(directory,'plan.json'),digest:digestOf(plan),ready,code,next_action:plan.next_action,baseline_run:baseline.id};
 }
 export async function runJobPlan(path,expectedDigest,{home=dataHome(),signal,worker,onEvent,fixId,history}={}){
  const plan=await readJson(path);requireThat(digestOf(plan)===expectedDigest,'Plan content changed','PLAN_CHANGED');validateJobPlan(plan);requireThat(plan.schema_version===1&&plan.ready,'Plan is not ready: '+plan.code,'PLAN_NOT_READY');

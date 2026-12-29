@@ -1,4 +1,4 @@
-# Repairing a bug with cStack 0.11
+# Repairing a bug with cStack 0.12
 
 Start in a clean Git checkout. A probe runs a command with a specific input and compares the result with an expected value.
 
@@ -39,6 +39,24 @@ For automatic drafts, cStack numbers bullet points and numbered list items in or
 Compare each line with its cases. For example, a test of `4 + 2` labelled `R2-mixed-signs` would be a bad check despite its label. A passing case only establishes its own result. Try another value and a nearby case where the answer should change. For plain prose, the `draft` rows show the worker's interpretation. cStack cannot count every implied requirement. Supplying `--checks` makes your own criteria authoritative and skips automatic mapping.
 
 For a single file, use a standalone sentence such as `Only edit calc.mjs.` or `For implementation edit only src/Module.ts.` The English forms `only edit`, `edit only`, `modify` and `change` accept simple relative filenames with an extension. Check the displayed allowed files before approval. For multiple files, paths with spaces or other wording, set [`allowed_paths`](CONTRACT.md#file-limits-schema-3) in your checks. If a repair includes an extra file, inspect the candidate, restore the unexpected changes there and resume to rerun verification.
+
+## How strong are the checks?
+
+Suppose a rule accepts exactly the word `pay`. Tests for `pay` and `refund` can both pass even if the code also accepts `repay`. On a disposable copy, cStack removes the start constraint from `/^pay$/` and reruns the examples. If both still pass, the report marks this change `SURVIVED`. Adding `repay` and `payment` as refusals tests both ends of the word.
+
+Read two results together. `VERIFIED` means the frozen checks and delivery conditions passed. The separate `confidence` field describes how much evidence those probes provide for each checklist item or criterion.
+
+| Rating | How to use it |
+| --- | --- |
+| `STRONG` | Distinct inputs with contrasting expected answers used the same command and its examples detected a variant. All attempted variants were detected. Check that the examples express the intended rule. |
+| `LIMITED` | Look for a single example, similar inputs, identical expected answers, an untested change or a surviving variant. Add a distinguishing case where the requirement calls for one. |
+| `UNRESOLVED` | An example failed, evidence is missing or stale, or there are no required probes. A failure on the original code during planning can be the expected reproduction of the bug. |
+
+The overall rating takes the weakest row. A surviving variant limits the whole set because cStack cannot reliably assign a changed line to one requirement. For automatic follow-ups the rows cover the new request. Earlier checks still run. Supplied checks are grouped by required probe criterion. Plain text that differs only in case or spacing and JSON that differs only in formatting or key order count as similar for this rating. The verifier still tests the exact inputs.
+
+After an eligible schema 3 `FIX` passes, cStack tries up to three changes on one edited JavaScript, TypeScript or Python implementation file. It can change a comparison, arithmetic or logical operator, remove an outer JavaScript regular expression boundary or restore one replaced line. Files under review, pre-existing edits and unsupported changes can leave the challenge unavailable. The probes run offline within the remaining active budget, with a 12-second limit for the trial checks. There is no extra model call. Trial code is discarded and never selected for delivery.
+
+Only a measured wrong answer counts as `DETECTED`. A crash or malformed response is unmeasured. An undetected edit may be equivalent on every input that matters. Review it before changing the checks. These ratings describe a small sample, carry no statistical probability and never change the acceptance criteria.
 
 ## What carries over
 

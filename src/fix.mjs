@@ -41,6 +41,7 @@ export function draftPrompt(goal, { direct = false, retained = 0 } = {}) {
     'Checks run offline in a read-only sandbox from the repository root. Include at least one case that FAILS with today\'s code because of the requested change, and at least one case that already works and must keep working.',
     'Use one short probe with several cases when possible. Each command and stdin pair must be unique across the entire draft. Cover each distinct decision. Test an interaction with an earlier rule by varying one condition.',
     'Separate requested outcomes, exclusions and boundaries. Challenge a partial fix with a similar input that should produce a different answer.',
+    'For each rule, imagine the simplest wrong implementation. Choose distinct examples that expose it, including a contrasting answer when meaningful. Check lookalikes at word boundaries and interactions across supported modes.',
     ...(items.length ? ['Use one probe for multiple items. Give each item below a distinct required case. Prefix its case ID with the item number and a hyphen, e.g. R1-accept. Test the actual wording of each item.',
       ...items.map(item=>item.id+' '+item.text)] : []),
     coverageAdvice,
@@ -171,7 +172,7 @@ export async function fixDraft({ repo = '.', goal, worker = 'codex', checks, yes
   const baselineRun = await loadRun(local.baseline_run, home);
   requireThat(baselineRun.origin.ref === ref, 'Branch changed while drafting. Start a new fix.', 'PLAN_STALE');
   const cases = summarizeCases(baselineRun.baseline, frozen.criteria);
-  const evidence = { ...(frozen.allowed_paths ? {allowed_paths:frozen.allowed_paths} : {}),
+  const evidence = { confidence:plan.confidence, ...(frozen.allowed_paths ? {allowed_paths:frozen.allowed_paths} : {}),
     ...(plan.requirements ? {requirements:plan.requirements} : {}) };
   const record = { schema_version: 1, id, goal, worker, source, draft_tokens: draftTokens, plan: plan.plan, plan_digest: plan.digest, ready: plan.ready, code: plan.code, created_at: new Date().toISOString() };
   if (history) record.check_history = history;
@@ -203,7 +204,7 @@ export async function fixApprove(id, { home = dataHome(), signal, fixWorker, onE
   return { schema_version: 1, id, stage: 'fix', run_id: run.id, outcome: outcomeOf(status), status, reason: run.reason, approved_by: approvedBy,
     draft_tokens: record.draft_tokens ?? null,
     total_tokens: record.draft_tokens == null || run.accounting?.total_tokens == null ? null : record.draft_tokens + run.accounting.total_tokens,
-    review: review.pending, changed_paths: run.changed_paths, worktree: run.worktree,
+    review: review.pending, confidence:review.confidence, changed_paths: run.changed_paths, worktree: run.worktree,
     ...(review.allowed_paths ? {allowed_paths:review.allowed_paths,out_of_scope:review.out_of_scope} : {}),
     ...(review.requirements ? {requirements:review.requirements} : {}),
     check_history: run.check_history, case_counts: caseCounts(probeChanges(run)), attempts: run.attempts.length, local_repair: run.local_repair,

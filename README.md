@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="package.json"><img alt="Version 0.11.0" src="https://img.shields.io/badge/version-0.11.0-52edc5?style=flat-square&amp;labelColor=142138"></a>
+  <a href="package.json"><img alt="Version 0.12.0" src="https://img.shields.io/badge/version-0.12.0-52edc5?style=flat-square&amp;labelColor=142138"></a>
   <a href="docs/VALIDATION.md"><img alt="Validation evidence" src="https://img.shields.io/badge/validation-evidence_linked-52edc5?style=flat-square&amp;labelColor=142138"></a>
   <a href="#requirements"><img alt="Node.js 22.13 or newer" src="https://img.shields.io/badge/Node.js-22.13%2B-6c8fff?style=flat-square&amp;labelColor=142138"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-a5b6cf?style=flat-square&amp;labelColor=142138"></a>
@@ -30,7 +30,8 @@ Coding agents say "done" when the build is green, when they think they are finis
 ## What you can do with it
 
 - **Gate any agent's work:** `cstack verify` checks a change already in your working copy, made by Claude Code, Codex, Cursor, pstack or a person. No model is called. Re-check right before commit or merge with `verify --check`. [Verify a change →](docs/VERIFY.md)
-- **Fix a bug with one worker.** Give `cstack fix` a checklist. Before coding, 0.11 shows which examples cover each item and stops if any item lacks a required check. A standalone instruction like `Only edit calc.mjs.` sets a file limit for the repair. Follow-ups keep earlier checks and simple regressions can be corrected locally. [Repair guide →](docs/REPAIR.md)
+- **Fix a bug with one worker.** Give `cstack fix` a checklist. Before coding, cStack shows which examples cover each item and stops if any item lacks a required check. A standalone instruction like `Only edit calc.mjs.` sets a file limit. Follow-ups keep earlier checks and simple regressions can be corrected locally. [Repair guide →](docs/REPAIR.md)
+- **Check the tests themselves.** In 0.12, cStack tries small changes on disposable copies of eligible repairs. It shows which examples caught them and which changes went undetected. Read the evidence rating alongside the completion result. [How to interpret the rating →](docs/REPAIR.md#how-strong-are-the-checks)
 - **Try several fixes when one fails:** optional alternates run in parallel, even across vendors, and all required automated checks must pass. The path tie-break ignores newly added test files and keeps existing-test and configuration edits in scope.
 - **Understand a project first:** dependency maps, stack inventories and change impact without a model.
 
@@ -199,7 +200,7 @@ cStack does not install project dependencies, build images or fall back to API-k
 
 ## Validation and development
 
-See the [0.11 repair checks](docs/VALIDATION.md#011-repair-checks) for the failure cases covered by the current tests. The [0.5 release receipt](docs/validation/upgrade-0.5.0.json) records the earlier release gate.
+See the [0.12 repair checks](docs/VALIDATION.md#012-repair-checks) for the failure cases covered by the current tests. The [0.5 release receipt](docs/validation/upgrade-0.5.0.json) records the earlier release gate.
 
 ```sh
 npm run check

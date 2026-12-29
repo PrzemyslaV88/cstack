@@ -16,7 +16,8 @@ import { verify, failurePacket, verifierIdentity, probeChanges, describeCases, r
 import { codeMap, updateTasks, taskReady } from './graph.mjs';
 import { testPath, configPath, outsideScope } from './file-policy.mjs';
 import { evidenceLines } from './cli-output.mjs';
-import { requirementEvidence } from './requirements.mjs';
+import { evidenceSummary } from './requirements.mjs';
+import { challengeProbes } from './challenges.mjs';
 import {measurePhase} from './journey.mjs';
 import {buildContext,utf8Lines} from './context.mjs';
 import {immutableJson} from './artifacts.mjs';
@@ -122,9 +123,11 @@ export function reviewDetails(run, status = run.status) {
     pending.push({ criterion: 'outcome', reason: 'Independently confirm the requested behavior', paths: [] });
   }
   const checks = run.contract.criteria.filter(c => c.required && c.kind !== 'manual');
+  const challenge = status==='VERIFIED' && run.challenge?.candidate===run.snapshot?.source_digest &&
+    run.challenge?.contract===run.contract_hash ? run.challenge : undefined;
   return { snapshot: run.snapshot?.source_digest || null,
     ...(run.contract.allowed_paths ? {allowed_paths:run.contract.allowed_paths, out_of_scope:outsideScope(run.contract,run.changed_paths)} : {}),
-    ...(run.draft_ids ? {requirements:requirementEvidence(run.contract,run.draft_ids,status==='STALE_EVIDENCE' ? {} : run.results)} : {}),
+    ...evidenceSummary(run.contract,run.draft_ids,status==='STALE_EVIDENCE' ? {} : run.results,challenge),
     ...(run.local_repair ? {local_repair:run.local_repair} : {}),
     automated_checks: !checks.length ? 'NOT_CONFIGURED' : checks.every(c => run.results[c.id]?.status === 'PASS') ? 'PASS' :
       checks.some(c => ['FAIL', 'ERROR', 'STALE'].includes(run.results[c.id]?.status)) ? 'NOT_PASSED' : 'NOT_RUN',
@@ -143,12 +146,12 @@ function deliveryDecision(run) {
   const automatedPass = required.filter(c => c.kind !== 'manual').every(c => run.results[c.id]?.status === 'PASS');
   const implementation = run.changed_paths.filter(p => !run.oracle_paths.includes(p) &&
     (run.contract.implementation_paths.length ? matches(p, run.contract.implementation_paths) : runtimePaths([p]).length && !testPath(p)));
-  const reviewPaths = reviewDetails(run).review_required_changes;
   if (automatedPass && implementation.length && missingManual.length) return ['NEEDS_MANUAL_VERIFICATION', 'Human acceptance required: ' + missingManual.map(c => c.id).join(', ')];
   if (!required.every(c => run.results[c.id]?.status === 'PASS')) return null;
   if (run.contract.type === 'INVESTIGATE') return ['INVESTIGATED', 'Requested investigation criteria satisfied; no implementation claim'];
   if (!implementation.length && !run.attempts.length && run.contract.type === 'REFACTOR') return null; // Preservation checks pass on the base by design.
   if (!implementation.length) return run.attempts.length ? ['STALLED', 'Checks passed but the requested implementation has not been delivered'] : ['ALREADY_SATISFIED', 'Configured checks already pass. No defect reproduction or implementation fix was demonstrated.'];
+  const reviewPaths = reviewDetails(run).review_required_changes;
   if (reviewPaths.length && !approved(run, 'change-review')) return ['NEEDS_MANUAL_VERIFICATION', 'Review protected/test/configuration changes: ' + reviewPaths.join(', ')];
   if (!required.some(c => ['probe', 'manual'].includes(c.kind)) && !approved(run, 'outcome')) {
     return ['NEEDS_MANUAL_VERIFICATION', 'Reported tests are supporting evidence, not independent behavioral proof. Add a probe or approve the observed outcome.'];
@@ -289,6 +292,7 @@ export async function processRun(input, { home = dataHome(), worker, signal, aft
     // Only the separate run bound to a ready plan can admit a repair worker.
     requireThat(!stored.plan_baseline, 'This is a planning baseline. Start the approved plan or create new checks.', 'PLAN_BASELINE');
     run = stored;
+    delete run.challenge;
     run.metrics ||= {};
     if (run.active) {
       // An interrupted reservation is consumed even when no usage event arrived.
@@ -398,6 +402,17 @@ export async function processRun(input, { home = dataHome(), worker, signal, aft
         stop('STALLED', 'Repeated identical failure without measured progress. A new diagnosis is needed.'); break;
       }
       run.status = 'READY';
+    }
+    if (run.status==='VERIFIED' && run.contract.schema_version===3 && run.contract.type==='FIX') {
+      const started=performance.now();
+      try {
+        run.challenge=await challengeProbes(run,{home,runner,signal,remaining});
+      } catch {
+        // Missing diagnostics cannot give credit or replace acceptance proofs.
+        run.challenge={candidate:run.snapshot.source_digest,contract:run.contract_hash,status:'INCOMPLETE',trials:[]};
+      }
+      run.metrics.challenge_ms=performance.now()-started;
+      if (signal?.aborted) stop('BLOCKED','Cancelled during evidence checks');
     }
     return run;
   } catch (e) {

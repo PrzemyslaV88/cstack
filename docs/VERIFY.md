@@ -17,6 +17,8 @@ In Claude Code (`/plugin install cstack --marketplace PrzemyslaV88/cstack`) it i
 
 ## What it proves
 
+Read the [probe evidence rating](REPAIR.md#how-strong-are-the-checks) alongside the outcome. The `confidence.requirements` rows explain weak coverage. For eligible repairs, `confidence.challenge.trials` shows which local variations passed or failed against the same required probes. A changed working copy loses that evidence on `verify --check`.
+
 For a task with a file limit, put [`allowed_paths`](CONTRACT.md#file-limits-schema-3) in the frozen checks. For example, `"allowed_paths": ["calc.mjs"]` blocks a change that also adds a test file, even if every example passes. The result lists those files in `out_of_scope`.
 
 1. **The checks detect the problem.** A private worktree is created at the base

@@ -1,5 +1,13 @@
 # Validation records
 
+## 0.12 repair checks
+
+The macOS release run on 29 December 2026 (UTC) passed all 306 Node tests, 90 benchmark tests and four offline grader tests. The packaged plugin passed 73 targeted tests. No tests were skipped. Syntax checks for 127 JavaScript modules, the plugin build and the offline demo passed.
+
+Run `node --test test/probe-strength.test.mjs` to exercise the [evidence tests](../test/probe-strength.test.mjs). The tests compare ordinary examples with stronger boundary checks, retain the original candidate and proof, and exercise incomplete measurements, mismatched snapshots, cancellation, stale verification and changes that survive the probes.
+
+The design draws on [Just and colleagues' study of mutation testing](https://homes.cs.washington.edu/~mernst/pubs/mutation-effectiveness-fse2014-abstract.html). Detecting artificial faults can provide evidence about test quality. For release comparisons, separately measure the worker's patch on withheld examples and the draft's ability to catch known faulty implementations. A surviving edit may be equivalent. A strong rating from a few local variations cannot establish full correctness.
+
 ## 0.11 repair checks
 
 The macOS release run on 29 December 2026 (UTC) passed all 296 Node tests, 90 benchmark tests and four offline grader tests. The packaged plugin passed 58 targeted tests. No tests were skipped. Syntax checks for 125 JavaScript modules, the plugin build and the offline demo passed.

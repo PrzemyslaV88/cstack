@@ -28,7 +28,7 @@ export function tokens(source, python = false) {
         }
         if (source[end] === '/') {
           end++; while (/[a-z]/i.test(source[end] || '') && end < source.length) end++;
-          out.push({ value: '[regexp]', raw: source.slice(i, end), line: at, kind: 'regexp' }); i = end; continue;
+          out.push({ value: '[regexp]', raw: source.slice(i, end), line: at, kind: 'regexp', offset: start }); i = end; continue;
         }
       }
     }
