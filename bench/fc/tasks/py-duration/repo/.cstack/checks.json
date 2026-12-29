@@ -1,0 +1,28 @@
+{
+  "criteria": [
+    {
+      "id": "PUBLIC",
+      "kind": "probe",
+      "text": "parse_duration ignores seconds: '1h30m15s' should be 5415 seconds.",
+      "argv": [
+        "python3",
+        "-I",
+        "-B",
+        "-c",
+        "import json,sys;sys.path.insert(0,'.');from duration import parse_duration;print(json.dumps(parse_duration(*json.load(sys.stdin))))"
+      ],
+      "cases": [
+        {
+          "id": "case1",
+          "stdin": "[\"2h5m\"]",
+          "expect_json": 7500
+        },
+        {
+          "id": "case2",
+          "stdin": "[\"1h30m15s\"]",
+          "expect_json": 5415
+        }
+      ]
+    }
+  ]
+}

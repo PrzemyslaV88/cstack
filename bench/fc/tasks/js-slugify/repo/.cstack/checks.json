@@ -1,0 +1,27 @@
+{
+  "criteria": [
+    {
+      "id": "PUBLIC",
+      "kind": "probe",
+      "text": "slugify should lowercase, trim, and turn every run of whitespace into a single hyphen.",
+      "argv": [
+        "node",
+        "--input-type=module",
+        "-e",
+        "import {readFileSync} from 'node:fs';import {slugify} from './slug.mjs';console.log(JSON.stringify(slugify(...JSON.parse(readFileSync(0,'utf8')))))"
+      ],
+      "cases": [
+        {
+          "id": "case1",
+          "stdin": "[\"Hello World\"]",
+          "expect_json": "hello-world"
+        },
+        {
+          "id": "case2",
+          "stdin": "[\"  Go   Now \"]",
+          "expect_json": "go-now"
+        }
+      ]
+    }
+  ]
+}

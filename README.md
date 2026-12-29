@@ -116,19 +116,9 @@ The scanner reports limits and skipped files. It excludes credential-named input
 
 ## Measuring false completions
 
-The benchmark that matters asks: when an agent says "done", is it done, and does cStack catch it when it is not? [`bench/fc.mjs`](bench/fc/README.md) records three independent facts per trial:
-- **claim:** did the agent say done?
-- **gate:** what does `cstack verify` say?
-- **truth:** do held-out hidden checks that no agent saw pass?
+[False-completion benchmark v2](bench/fc/README.md) separates the worker’s explicit final claim, the workflow decision, an independent public verification and private behavioural checks. Both checks cover the same sealed candidate. Unavailable observations stay unknown. Only an explicit public rejection can earn credit for catching a wrong claim.
 
-It reports false completions, how many the gate caught, and good fixes the gate wrongly blocked, with 95% intervals. Arms can be plain Claude Code, plain Codex, cStack with either worker, or runs imported from elsewhere, such as pstack in Cursor.
-
-Six small seed tasks are included and validated, and scripted agents show the expected behaviour:
-- a lazy "done" is caught;
-- rewriting the checks is caught;
-- overfitting the public checks passes the gate and is caught only by hidden cases.
-
-**No results from real models are published yet.** Those runs need model accounts and are the next step.
+Six synthetic tasks have model-free controls for broken, reference, alternative and public-only implementations. Those tests check the grader. Real-worker results require a separately authorised study. Earlier reports cannot reconstruct missing worker claims.
 
 ## Earlier benchmark (cStack 0.5)
 

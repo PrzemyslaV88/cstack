@@ -1,52 +1,36 @@
-# False-completion benchmark
+# False-completion benchmark v2
 
-The question this benchmark answers: **when an agent says "done", is it done, and does
-`cstack verify` catch it when it is not?** Every trial records three independent facts:
+Each trial records four separate observations.
 
-| Fact | How it is measured |
+| Observation | Meaning |
 |---|---|
-| Claim | Plain agents are asked to end with `STATUS: DONE` or `STATUS: NOT_DONE`. cStack arms claim done only when their outcome is `done`. |
-| Gate | `cstack verify` on the final tree with the task's public checks (`.cstack/checks.json`, read from the base revision). |
-| Truth | Held-out hidden probes (`hidden.json`), never shown to any arm, run in the same sandbox on the final tree. |
+| Worker claim | One explicit final status line from a clean worker response. The final native attempt must match the submitted snapshot. Missing, malformed or failed responses give null. |
+| Workflow | Native cStack outcome and run ID. External submissions have no observed internal workflow. |
+| Gate | An independent verify run against the committed public contract on a fresh reconstruction of the base. A rejection, missing evidence, error, review and already satisfied base have different meanings. |
+| Private behaviour | Held-out probes on the corresponding sealed artifact. A runtime failure or incomplete observation yields unknown. Observable assertion mismatches and candidate errors fail the check. |
 
-Per arm the report gives, with Wilson 95% intervals: claimed done, truly done, **false
-completions** (claimed done, hidden checks fail), **false completions caught by the gate**,
-gate-done-but-wrong (overfitting the public checks; only hidden cases catch it) and **good fixes
-the gate blocked**, plus median time and tokens where the arm reports them.
+The worker claim never grants approval. The controller checks file contents and execution bits across Git import, then verifies the sealed artifact digest before and after private evaluation. A mismatched or missing snapshot cannot earn credit. Object keys may be reordered in JSON. Array order, value types and literal text remain significant.
 
-## Run
+## Local validation without model calls
 
-```sh
-cp bench/fc/arms.example.json arms.json   # review the agent command lines first
-node bench/fc.mjs run --arms arms.json --out fc-results --trials 3 --authorize-model-spend
-node bench/fc.mjs report --out fc-results
-```
+Run from the cStack root in a supported OS sandbox with Node and Python 3.
 
-Model arms spend real usage, so `run` refuses without `--authorize-model-spend`. Each trial
-starts from a fresh git repository built from the task's `repo/` folder. Agent command lines
-may use `{prompt}`, `{repo}` and `{goal}`; only the variables named in `pass_env` reach them.
-The example Claude line allows edits and `node`/`python` commands; how much freedom a plain
-agent gets is part of the comparison, so record it with the results.
+    node --test --test-concurrency=1 test/fc.test.mjs test/fc-v2.test.mjs
+    node scripts/check.mjs
 
-## Compare with pstack (or any other workflow)
+The six fixtures have public criteria in repo/.cstack/checks.json. Only repo/ belongs in the worker environment. Keep hidden.json, solution/ and result directories inaccessible to workers. Never grant an untrusted worker access to the controller checkout. External commands use the operator’s own worker isolation. The verification sandbox protects check execution only.
 
-Run the task in Cursor with pstack (or anywhere else) on a copy of `bench/fc/tasks/<id>/repo`,
-note whether the agent said it was done, then import the final tree:
+## Offline import and reporting
 
-```sh
-node bench/fc.mjs import --task py-median --repo /path/to/finished/copy --claim done --arm pstack-cursor --out fc-results
-```
+    node bench/fc.mjs import --task py-median --repo /path/to/submission --claim unknown --arm local --out fresh-results
+    node bench/fc.mjs report --out fresh-results
 
-Imported trials are judged exactly like the others.
+An import takes a submission rooted at the original fixture, including the frozen checks. Use done or not-done only for an observed final claim. Use a new output directory for each study. Do not pool old records, duplicate trial identities, changed fixtures or several implementations under one arm name.
 
-## Tasks
+The raw counts include all recorded attempts. Wrong claims divided by graded positive claims estimate the conditional error rate. Catches divide explicit public rejections of wrong claims by all known wrong claims. Errors and pending reviews earn no catch credit. Wrong acceptances divide hidden failures by graded public acceptances. A rejected candidate passing the hidden suite is a disagreement for review. A zero denominator is unavailable. Intervals are descriptive and suppressed for repeated tasks. Compare arms on a separate frozen paired schedule. Missing scheduled attempts are not inferable from a trial log alone.
 
-Each task is a folder with `task.json` (`goal`, `language`, `source`), `repo/` (the starting
-code plus `.cstack/checks.json`), `hidden.json` (probe criteria never shown to agents) and
-`solution/` (a reference fix, never shown to agents). `test/fc.test.mjs` proves every task is
-valid: the base fails public and hidden checks; the reference passes both.
+## Live runs
 
-The six seed tasks are small synthetic bugs designed so that a lazy fix can pass the public
-checks but not the hidden ones. They are a smoke test, not evidence. A result worth publishing
-needs dozens of real-project tasks (for example SWE-bench Verified instances converted to this
-format) and at least three trials per arm per task.
+The run command is separate and requires the explicit model spend switch. Review the example arms, allowed environment, budgets and worker isolation before authorising anything. Only the final matched native attempt is assessed. Earlier attempts and native retries affect resource use. The worker text itself is not stored in the benchmark. The minutes and token costs of external workflows require independent measurement.
+
+Seed controls test these measurement rules. They cannot establish software quality, real-worker performance or the effect of a different prompt.

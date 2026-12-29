@@ -268,6 +268,8 @@ export async function processRun(input, { home = dataHome(), worker, signal, aft
           onSpawn: pid => { attempt.pid = pid; attempt.status = 'RUNNING'; persist('worker_started', { id: attempt.id, pid }); } }));
         attempt.worker_ms = Date.now() - started;
       } catch (e) { result = { code: 1, diagnostic: String(e), usage: [] }; }
+      if (result.code === 0 && !result.protocol_error && typeof result.completion_claim === 'boolean')
+        attempt.completion_claim = result.completion_claim;
       run.thread_id = result.thread_id || run.thread_id;
       if(context.manifest)run.context_sent={thread:run.thread_id,manifest:context.manifest};
       const usage = result.usage || []; run.usage.push(...usage);

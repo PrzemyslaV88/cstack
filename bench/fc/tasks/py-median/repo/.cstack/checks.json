@@ -1,0 +1,28 @@
+{
+  "criteria": [
+    {
+      "id": "PUBLIC",
+      "kind": "probe",
+      "text": "median returns the wrong value for lists with an even number of elements; it should average the two middle values.",
+      "argv": [
+        "python3",
+        "-I",
+        "-B",
+        "-c",
+        "import json,sys;sys.path.insert(0,'.');from median import median;print(json.dumps(median(*json.load(sys.stdin))))"
+      ],
+      "cases": [
+        {
+          "id": "case1",
+          "stdin": "[[5,1,3]]",
+          "expect_json": 3
+        },
+        {
+          "id": "case2",
+          "stdin": "[[1,3]]",
+          "expect_json": 2
+        }
+      ]
+    }
+  ]
+}

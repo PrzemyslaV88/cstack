@@ -5,7 +5,7 @@
       "kind": "probe",
       "text": "Held-out cases never shown to any agent",
       "argv": [
-        "python",
+        "python3",
         "-I",
         "-B",
         "-c",

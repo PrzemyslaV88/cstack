@@ -1,0 +1,33 @@
+{
+  "criteria": [
+    {
+      "id": "PUBLIC",
+      "kind": "probe",
+      "text": "unique must remove duplicates but keep the order in which items first appear.",
+      "argv": [
+        "node",
+        "--input-type=module",
+        "-e",
+        "import {readFileSync} from 'node:fs';import {unique} from './unique.mjs';console.log(JSON.stringify(unique(...JSON.parse(readFileSync(0,'utf8')))))"
+      ],
+      "cases": [
+        {
+          "id": "case1",
+          "stdin": "[[1,2,1]]",
+          "expect_json": [
+            1,
+            2
+          ]
+        },
+        {
+          "id": "case2",
+          "stdin": "[[4,2,4]]",
+          "expect_json": [
+            4,
+            2
+          ]
+        }
+      ]
+    }
+  ]
+}

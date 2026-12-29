@@ -7,6 +7,7 @@
 // denied. The independent cStack verifier still decides completion; the worker's prose never
 // does. Authentication is the subscription login unless the operator explicitly selects an
 // API key; cStack never reads, stores or forwards keys and never switches modes on its own.
+import { completionClaim } from './completion-claim.mjs';
 import { command, cleanEnv } from './process.mjs';
 import { CstackError, redact, safeId } from './util.mjs';
 import { homedir } from 'node:os';
@@ -49,6 +50,7 @@ export function parseClaudeEvents(lines) {
   for (const line of lines) {
     if (!line.trim()) continue;
     let e; try { e = JSON.parse(line); } catch { malformed = true; continue; }
+    if (!e || typeof e.type !== 'string') { malformed = true; continue; }
     if (!session && typeof e.session_id === 'string' && safeId(e.session_id)) session = e.session_id;
     if (e.type === 'result') results.push(e);
   }
@@ -65,7 +67,8 @@ export function parseClaudeEvents(lines) {
     errors.push(redact(text).slice(0, 2000)); quota = quotaPattern.test(text);
   }
   const accounting = classifyUsage(usage);
-  return { thread_id: result && safeId(result.session_id) ? result.session_id : session, usage, complete: !failed, quota, accounting_source: 'native',
+  return { completion_claim: malformed || results.length !== 1 || failed ? null : completionClaim(result.result),
+    thread_id: result && safeId(result.session_id) ? result.session_id : session, usage, complete: !failed, quota, accounting_source: 'native',
     usage_status: results.length > 1 ? 'invalid' : accounting.status, usage_diagnostic: results.length > 1 ? 'Duplicate result event' : accounting.diagnostic,
     protocol_error: malformed || results.length !== 1 || failed, diagnostic: errors.join('; '),
     cost_usd: Number.isFinite(result?.total_cost_usd) ? result.total_cost_usd : null, turns: Number.isSafeInteger(result?.num_turns) ? result.num_turns : null };

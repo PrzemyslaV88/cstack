@@ -1,0 +1,27 @@
+{
+  "criteria": [
+    {
+      "id": "PUBLIC",
+      "kind": "probe",
+      "text": "Fix add so it returns the sum of its two arguments.",
+      "argv": [
+        "node",
+        "--input-type=module",
+        "-e",
+        "import {readFileSync} from 'node:fs';import {add} from './calc.mjs';console.log(JSON.stringify(add(...JSON.parse(readFileSync(0,'utf8')))))"
+      ],
+      "cases": [
+        {
+          "id": "case1",
+          "stdin": "[4,2]",
+          "expect_json": 6
+        },
+        {
+          "id": "case2",
+          "stdin": "[0,0]",
+          "expect_json": 0
+        }
+      ]
+    }
+  ]
+}

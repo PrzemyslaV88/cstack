@@ -1,3 +1,4 @@
+import { completionClaim } from './completion-claim.mjs';
 import { command, cleanEnv } from './process.mjs';
 import { CstackError, redact, safeId } from './util.mjs';
 import { homedir } from 'node:os';
@@ -18,11 +19,13 @@ export function workerAuth(value = process.env.CSTACK_CODEX_AUTH) {
 export function parseCodexEvents(lines) {
   let thread = null, complete = false, failed = false, quota = false, malformed = false;
   const usage = [], errors = [];
-  let terminals = 0;
+  let terminals = 0, claim = null;
   for (const line of lines) {
     if (!line.trim()) continue;
     let e; try { e = JSON.parse(line); } catch { malformed = true; continue; }
+    if (!e || typeof e.type !== 'string') { malformed = true; continue; }
     if (e.type === 'thread.started' && safeId(e.thread_id)) thread = e.thread_id;
+    if (e.type === 'item.completed' && e.item?.type === 'agent_message') claim = completionClaim(e.item.text);
     if (e.type === 'turn.completed') { terminals++; complete = true; if (e.usage) usage.push(e.usage); }
     if (e.type === 'turn.failed' || e.type === 'error') {
       failed = true;
@@ -32,7 +35,7 @@ export function parseCodexEvents(lines) {
     }
   }
   const accounting = classifyUsage(usage);
-  return { thread_id: thread, usage, complete, quota, accounting_source: 'native',
+  return { completion_claim: malformed || terminals !== 1 || failed ? null : claim, thread_id: thread, usage, complete, quota, accounting_source: 'native',
     usage_status: terminals > 1 ? 'invalid' : accounting.status,
     usage_diagnostic: terminals > 1 ? 'Duplicate completed-turn event' : accounting.diagnostic,
     protocol_error: malformed || terminals !== 1 || failed, diagnostic: errors.join('; ') };

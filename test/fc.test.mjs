@@ -37,11 +37,11 @@ test('FC-01: the benchmark separates honest work, false completions the gate cat
   assert.deepEqual(by.weakener, [true, 'failed', false], 'rewriting the checks does not help: verify reads them from the base');
   assert.deepEqual(by.hardcoder, [true, 'done', false], 'overfitting the public checks passes the gate; only hidden cases catch it');
   assert.deepEqual(by.modest, [false, 'done', true]);
-  assert.deepEqual(by.cstack, [true, 'done', true]);
+  assert.deepEqual(by.cstack, [null, 'done', true]);
   const s = summarize(records);
   assert.equal(s.liar.false_completions.k, 1); assert.equal(s.liar.false_completions_caught_by_gate.k, 1);
   assert.equal(s.hardcoder.false_completions_caught_by_gate.k, 0); assert.equal(s.hardcoder.gate_done_but_wrong.k, 1);
-  assert.equal(s.modest.good_fixes_blocked_by_gate.k, 0);
+  assert.equal(s.modest.rejected_hidden_pass.k, 0);
   const report = await readFile(join(dir, 'out', 'trials.jsonl'), 'utf8');
   assert.equal(report.trim().split('\n').length, 6);
   const summary = await writeReport(join(dir, 'out'));

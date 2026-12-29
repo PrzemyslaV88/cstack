@@ -20,3 +20,8 @@ dist/
 
 # Local image-generation drafts; selected public artwork lives in docs/assets.
 output/imagegen/
+
+# Version the six public acceptance definitions, never controller state.
+!bench/fc/tasks/*/repo/.cstack/
+bench/fc/tasks/*/repo/.cstack/*
+!bench/fc/tasks/*/repo/.cstack/checks.json

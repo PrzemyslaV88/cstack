@@ -1,0 +1,28 @@
+{
+  "criteria": [
+    {
+      "id": "PUBLIC",
+      "kind": "probe",
+      "text": "to_roman should use subtractive notation, so 4 is IV and 9 is IX.",
+      "argv": [
+        "python3",
+        "-I",
+        "-B",
+        "-c",
+        "import json,sys;sys.path.insert(0,'.');from roman import to_roman;print(json.dumps(to_roman(*json.load(sys.stdin))))"
+      ],
+      "cases": [
+        {
+          "id": "case1",
+          "stdin": "[6]",
+          "expect_json": "VI"
+        },
+        {
+          "id": "case2",
+          "stdin": "[4]",
+          "expect_json": "IV"
+        }
+      ]
+    }
+  ]
+}

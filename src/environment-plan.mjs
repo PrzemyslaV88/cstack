@@ -25,6 +25,11 @@ export async function checkEnvironment(profile,{cwd,signal}={}){
   const adapter=profile.test.adapter,root=JSON.stringify(profile.scope);
   const args=profile.runtime.kind==='node'?['node','-e',`const fs=require('fs'),path=require('path');const a=${JSON.stringify(adapter)};let v=null;if(a==='vitest'){for(const dir of [path.join(${root},'node_modules'),'node_modules']){try{v=JSON.parse(fs.readFileSync(path.join(dir,'vitest','package.json'),'utf8')).version;break;}catch{}}}console.log(JSON.stringify({runtime:process.version,adapter:a,version:v}))`]:
    ['python','-I','-c',`import sys,json\na=${JSON.stringify(adapter)}\nv=__import__('pytest').__version__ if a=='pytest' else None\nprint(json.dumps({'runtime':sys.version.split()[0],'executable':sys.executable,'adapter':a,'version':v}))`];
+  // Minimal Linux images can provide python3 without a python alias. Do not change
+  // configured virtual environments or the interpreter used by test adapters.
+  if (args[0] === 'python' && adapter === 'none' && !links.length &&
+      !runner.environment.runtimes.some(r => r.name === 'python') &&
+      runner.environment.runtimes.some(r => r.name === 'python3')) args[0] = 'python3';
   const result=await runner.execute(args,{cwd,timeoutMs:15000,signal});
   requireThat(!result.timedOut&&!result.aborted&&!result.truncated,'Environment check interrupted, timed out or exceeded output limit','ENVIRONMENT_CHECK_ERROR');
   if(result.code!==0)throw Object.assign(new CstackError('Project runtime or test runner unavailable in the sandbox: '+redact(result.stderr).slice(-600)+' '+installHint(profile.runtime.kind),'PROJECT_DEPENDENCY_MISSING'),{next_action:installHint(profile.runtime.kind)});
