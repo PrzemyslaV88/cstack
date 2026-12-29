@@ -1,4 +1,4 @@
-# Repairing a bug with cStack 0.7
+# Repairing a bug with cStack 0.8
 
 Start in a clean Git checkout. A probe runs a command with a specific input and compares the result with an expected value.
 
@@ -6,7 +6,9 @@ Start in a clean Git checkout. A probe runs a command with a specific input and 
 cstack fix "Respect a request to skip search while keeping direct search requests working" --repo .
 ```
 
-Review the proposed `cases`. An automatic draft needs a measured failure and a distinct working example in the new checks. For example, “Please search the archive” and “Please don't search the archive” both mention search. A fix that refuses every request breaks the first case.
+Codex reads the project and returns JSON directly from a read-only session. Claude Code keeps the temporary checks file. The controller validates both formats and runs each proposed check against the original code before asking for approval.
+
+Review the proposed `cases`. The new checks must demonstrate a failure and a distinct working example. For permissions, compare “Search my archive” with “I would rather you didn't search my archive” and a question that needs no search. For identity, keep the action the same and change only the person or scope. A draft can miss a boundary, so review its expected answers.
 
 Use the fix ID from that review, then the run ID and snapshot from the result.
 
@@ -21,18 +23,26 @@ Review the diff and commit the applied change in Git before the next repair. cSt
 
 ## What carries over
 
-On the same named branch, in the same checkout and local cStack state directory, an automatic draft includes the required probes from the most recent verified and applied `fix` made with 0.7. Each new run executes them again. That includes examples inherited from earlier repairs. The project test suite still comes from project setup. Manual approvals, previous grades, abandoned attempts and `verify` runs do not carry over.
+On the same named branch, in the same checkout and local cStack state directory, an automatic draft includes the required probes from the most recent verified and applied `fix` made with 0.7 or later. The drafter sees how many cases will return and can focus on the change. Each new run executes them again, including examples inherited from earlier repairs. The project test suite still comes from project setup. Manual approvals, previous grades, abandoned attempts and `verify` runs do not carry over.
 
 - `check_history.from` identifies the previous run. `retained` and `superseded` use its case names. If two checks share a name, the inherited group gets a suffix in the new contract.
 - The same command, input and expectation count once when repeated in a new draft. An automatic draft that changes the expected answer for the same command and input stops with `CHECK_CONFLICT`. Different commands can express the same rule, so check for overlap when reviewing the draft.
 - If a requirement changes, use `cstack fix "GOAL" --checks FILE` with the **complete** desired contract. Keep each example that still applies. Review which earlier examples this replaces and why. If any are superseded, `fix --approve FIX_ID` is required even with `--yes`.
 - For unrelated work, use a separate branch or supply the complete contract. A detached checkout has no automatic history. If the earlier base is no longer an ancestor, supply current checks explicitly. The usual limits of 100 criteria and 100 cases per probe apply.
 
-For [`verify`](VERIFY.md) or an explicit `plan`, keep the earlier examples in your own checks file. This is also how to share them between machines and use them in CI. Recreate pending plans after upgrading because the verifier identity changes.
+For [`verify`](VERIFY.md) or an explicit `plan`, keep the earlier examples in your own checks file. This is also how to share them between machines and use them in CI. Recreate pending plans if the verifier identity changes.
+
+## Understanding token counts
+
+The JSON result of `fix` reports `draft_tokens` separately. Supplying `--checks` uses zero drafting tokens. After approval, `total_tokens` includes the draft and all recorded repair attempts. A missing count is unknown. The repair run's own budget and report cover its attempts, excluding the separate draft.
+
+On a Codex resume, cStack subtracts the preceding counter for the same thread. Cached input is already included in input. Reasoning tokens are already included in output. Previous reports remain unchanged. If the counters cannot be reconciled, cStack stops admitting more workers. A shorter prompt can still lead to more tool calls and higher total usage.
 
 ## Reading the result
 
 `case_counts` compares required probe cases with the original code. The report names each case and shows progress by attempt. A case can pass once, then break again during a later edit. Retry feedback flags that loss separately. A missing, malformed or interrupted observation stays unmeasured. The overall outcome still depends on every required check and any pending review.
+
+For probe failures, the worker gets up to six failing examples with regressions first. The same thread can omit repeated instructions when the snapshot is unchanged. A fresh thread receives the objective and all task requirements. The report keeps the full verification record.
 
 The default repair context gives priority to files referenced by failing Node and Python probes and follows nearby imports within its existing size limits. Dynamic calls and unrelated entry points can be missed. Confirm which callers use the rule. Share a decision only when its meaning matches across those callers.
 

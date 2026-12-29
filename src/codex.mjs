@@ -16,16 +16,19 @@ export function workerAuth(value = process.env.CSTACK_CODEX_AUTH) {
   if (!['chatgpt', 'api-key'].includes(mode)) throw new CstackError('CSTACK_CODEX_AUTH must be chatgpt or api-key', 'AUTH');
   return mode;
 }
-export function parseCodexEvents(lines) {
+export function parseCodexEvents(lines, run = {}) {
   let thread = null, complete = false, failed = false, quota = false, malformed = false;
   const usage = [], errors = [];
-  let terminals = 0, claim = null;
+  let terminals = 0, claim = null, message;
   for (const line of lines) {
     if (!line.trim()) continue;
     let e; try { e = JSON.parse(line); } catch { malformed = true; continue; }
     if (!e || typeof e.type !== 'string') { malformed = true; continue; }
     if (e.type === 'thread.started' && safeId(e.thread_id)) thread = e.thread_id;
-    if (e.type === 'item.completed' && e.item?.type === 'agent_message') claim = completionClaim(e.item.text);
+    if (e.type === 'item.completed' && e.item?.type === 'agent_message') {
+      message = e.item.text;
+      claim = completionClaim(message);
+    }
     if (e.type === 'turn.completed') { terminals++; complete = true; if (e.usage) usage.push(e.usage); }
     if (e.type === 'turn.failed' || e.type === 'error') {
       failed = true;
@@ -35,14 +38,35 @@ export function parseCodexEvents(lines) {
     }
   }
   const accounting = classifyUsage(usage);
-  return { completion_claim: malformed || terminals !== 1 || failed ? null : claim, thread_id: thread, usage, complete, quota, accounting_source: 'native',
+  const result = { completion_claim: malformed || terminals !== 1 || failed ? null : claim, thread_id: thread, usage, complete, quota, accounting_source: 'native',
     usage_status: terminals > 1 ? 'invalid' : accounting.status,
     usage_diagnostic: terminals > 1 ? 'Duplicate completed-turn event' : accounting.diagnostic,
     protocol_error: malformed || terminals !== 1 || failed, diagnostic: errors.join('; ') };
+  if (run.draft && !result.protocol_error) result.draft_json = message;
+  if (result.protocol_error || !accounting.totals) {
+    if (run.thread_id && usage.length) return { ...result, usage: [], usage_status: 'invalid' };
+    return result;
+  }
+  // Codex reports a cumulative vector on resume. Keep the receipt separate
+  // from observed work for this attempt. Never subtract across threads.
+  result.codex_total = { thread, ...accounting.totals };
+  if (!run.thread_id) return result;
+  const prior = run.codex_total;
+  const delta = {};
+  if (thread && thread === run.thread_id && prior?.thread === thread) {
+    for (const key of ['input_tokens','output_tokens','cached_input_tokens','reasoning_output_tokens']) {
+      if (accounting.totals[key] != null && prior[key] != null) delta[key] = accounting.totals[key] - prior[key];
+    }
+  }
+  if (classifyUsage([delta]).status !== 'complete') {
+    return { ...result, usage: [], usage_status: 'invalid', usage_diagnostic: 'Cannot reconcile cumulative Codex usage on resume' };
+  }
+  return { ...result, usage: [delta], accounting_source: 'native-delta' };
 }
 export function codexArgs(run) {
+  const sandbox = run.draft ? 'read-only' : 'workspace-write';
   const settings = {
-    forced_login_method: run.auth?.authentication === 'api-key' ? 'api' : 'chatgpt', model_provider: 'openai', approval_policy: 'never', sandbox_mode: 'workspace-write',
+    forced_login_method: run.auth?.authentication === 'api-key' ? 'api' : 'chatgpt', model_provider: 'openai', approval_policy: 'never', sandbox_mode: sandbox,
     'sandbox_workspace_write.network_access': false, 'sandbox_workspace_write.exclude_slash_tmp': true,
     'sandbox_workspace_write.exclude_tmpdir_env_var': true, 'features.multi_agent': false, 'features.multi_agent_v2': false, 'agents.enabled': false,
     'features.hooks': false, 'features.plugins': false, 'features.apps': false, 'features.goals': false,
@@ -52,7 +76,7 @@ export function codexArgs(run) {
   // TOML inline tables use '=' rather than JSON ':'; primitive settings are JSON-compatible TOML.
   const override = Object.entries(settings).flatMap(([k, v]) => ['-c', k + '=' + (typeof v === 'object' ? '{ PATH = ' + JSON.stringify(v.PATH) + ' }' : JSON.stringify(v))]);
   if (run.contract.model) override.push('-c', 'model=' + JSON.stringify(run.contract.model));
-  return ['--no-daemon', ...override, 'exec', '--ignore-user-config', '--ignore-rules', '--json', '--sandbox', 'workspace-write', '--cd', run.worktree,
+  return ['--no-daemon', ...override, 'exec', '--ignore-user-config', '--ignore-rules', '--json', '--sandbox', sandbox, '--cd', run.worktree,
     ...(run.thread_id ? ['resume', run.thread_id] : []), '-'];
 }
 function workerEnv(extra = {}) {
@@ -88,7 +112,7 @@ export async function codexWorker({ run, prompt, timeoutMs, signal, onSpawn }) {
   const result = await command([process.env.CSTACK_CODEX_BIN || 'codex', ...codexArgs(run)],
     { cwd: run.worktree, input: prompt, timeoutMs: timeoutMs || run.contract.budget.worker_timeout_ms,
       signal, onSpawn, env: workerEnv(), outputLimit: 3_000_000, orphanSafe: true, onLine: line => lines.push(line) });
-  const parsed = parseCodexEvents(lines);
+  const parsed = parseCodexEvents(lines, run);
   return { ...parsed, code: result.code || (parsed.protocol_error || result.truncated ? 1 : 0), timed_out: result.timedOut,
     diagnostic: redact(parsed.diagnostic || result.stderr || (parsed.protocol_error ? 'Missing or invalid completed-turn event' : '')).slice(-3000) };
 }

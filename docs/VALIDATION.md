@@ -1,5 +1,15 @@
 # Validation records
 
+## 0.8 repair checks
+
+The macOS release run on 29 December 2026 passed 273 Node tests, 90 benchmark tests with the pinned Harbor revision and four offline grader tests. The packaged runtime passed all 17 tests from the two files below. No tests were skipped in these runs. The checks used Node 24.7.0, Python 3.11 for the project fixtures, Python 3.12 for Harbor and the host sandbox. The plugin build, syntax check and model-free demo also passed.
+
+Run `node --test test/efficient-repair.test.mjs test/follow-up.test.mjs` to exercise the [draft and retry changes](../test/efficient-repair.test.mjs) alongside [earlier requirements](../test/follow-up.test.mjs).
+
+The tests check that a malformed JSON response cannot authorize work, missing draft usage stops a repair, explicit checks cost no draft tokens and separate approval keeps the draft receipt. They also check cumulative Codex counters across three turns, a changed thread, invalid counters and the budget gate before alternate workers start.
+
+The correction test deliberately breaks a working example. Its failure stays visible even when the driver exceeds the feedback budget. The correction must pass all examples against the sealed candidate. These scripted tests verify controller behaviour. Live token savings depend on the task and worker.
+
 ## 0.7 repair checks
 
 On 29 December 2026, the macOS run passed all 264 Node tests and four offline Python grader tests with no skips. The run used Node 24.7.0 and Python 3.11.15 with the Vitest, pytest and parser fixtures enabled. The plugin build, syntax checks for 119 JavaScript modules and model-free demo passed. The eight follow-up tests also passed against the bundled runtime.
