@@ -7,7 +7,7 @@ import {manifest,fingerprint,manifestChanges} from './snapshot.mjs';
 import {reviewDetails,effectiveStatus,outcomeOf} from './core.mjs';
 import {accountingForRun} from './usage.mjs';
 import {command,cleanEnv} from './process.mjs';
-import {html} from './cli-output.mjs';
+import {html,evidenceLines} from './cli-output.mjs';
 import {testPath,configPath} from './file-policy.mjs';
 import {newOutputDirectory} from './artifacts.mjs';
 
@@ -41,7 +41,11 @@ export async function buildReview(run) {
       if(hash(await readFile(join(dir,p.evidence_hash+'.json')))!==p.evidence_hash || hash(await readFile(join(dir,p.output_hash+'.log')))!==p.output_hash) stale=true;
     }
   }catch{stale=true;}
-  const details=reviewDetails(run),before=new Map(run.initial_snapshot.entries.map(x=>[x.path,x])),after=new Map(run.snapshot.entries.map(x=>[x.path,x]));
+  const status=stale?'STALE_EVIDENCE':await effectiveStatus(run);
+  stale=status==='STALE_EVIDENCE';
+  const byFile=entries=>new Map(entries.filter(e=>e.type!=='directory').map(x=>[x.path,x]));
+  const details=reviewDetails(run,status),before=byFile(run.initial_snapshot.entries),after=byFile(run.snapshot.entries);
+  const blocked=details.out_of_scope?.length;
   const files=[];let remaining=2000,full='';
   for(const path of manifestChanges(run.initial_snapshot.entries,run.snapshot.entries)) {
     const a=before.get(path),b=after.get(path),diff=await fileDiff(run.initial_snapshot.path,run.snapshot.path,a,b);
@@ -53,17 +57,19 @@ export async function buildReview(run) {
       binary:diff.binary,added_lines:diff.added_lines,deleted_lines:diff.deleted_lines,syntax_flags:[...diff.syntax_flags,...(!b&&testPath(path)?['test-file-deleted']:[]),...(configPath(path)?['configuration-changed']:[])],
       preview:diff.binary?'Binary content: inspect hashes and the full artifact':lines.slice(0,count).join('\n'),truncated:lines.length>count});
   }
-  const status=stale?'STALE_EVIDENCE':await effectiveStatus(run);
   return {schema_version:1,run_id:run.id,candidate:run.snapshot.source_digest,contract:run.contract_hash,outcome:outcomeOf(status),status,stale:stale||status==='STALE_EVIDENCE',
-    automated_checks:stale?'STALE':details.automated_checks,human_review:details.pending.length?'PENDING':'SATISFIED', approval_commands:details.pending.map(p=>`cstack approve ${run.id} --criterion ${p.criterion} --snapshot ${run.snapshot.source_digest} --note \"ACTUAL_HUMAN_REVIEW_NOTE\"`),
+    ...(details.allowed_paths ? {allowed_paths:details.allowed_paths,out_of_scope:details.out_of_scope} : {}),
+    ...(details.requirements ? {requirements:details.requirements} : {}),
+    automated_checks:stale?'STALE':details.automated_checks,human_review:details.pending.length?'PENDING':'SATISFIED', approval_commands:blocked||stale?[]:details.pending.map(p=>`cstack approve ${run.id} --criterion ${p.criterion} --snapshot ${run.snapshot.source_digest} --note \"ACTUAL_HUMAN_REVIEW_NOTE\"`),
     journey:run.journey||[],human_review_wait:run.human_review_wait||null,request_recorded_at:run.request_recorded_at||run.created,verified_at:status==='VERIFIED'?run.verified_at||null:null,applied_at:run.delivery?.status==='APPLIED'?run.applied_at||null:null,accounting:accountingForRun(run.attempts),delivery:run.delivery?.status||'NOT_APPLIED',
     baseline:run.baseline,checks:run.contract.criteria.map(c=>({id:c.id,required:c.required,text:c.text,status:run.results[c.id]?.status||'NOT_RUN'})),
-    pending:details.pending,test_changes:details.test_changes,files,full_diff:full,next_actions:stale?['Resume to obtain current evidence.']:details.pending.length?['Review the named protected changes; approval must come from a person.']:['Inspect the patch and apply when delivery is authorized.'],
+    pending:details.pending,test_changes:details.test_changes,files,full_diff:full,next_actions:stale?['Resume to obtain current evidence.']:blocked?['Restore the out-of-scope files in the candidate and resume to recheck.']:details.pending.length?['Review the named protected changes; approval must come from a person.']:status==='VERIFIED'?['Inspect the patch and apply when delivery is authorized.']:['Inspect the run report before continuing.'],
     note:'Syntax labels describe changed text, not semantic correctness. Reading this report is not approval.'};
 }
 export function reviewMarkdown(r) {
   return [`# cStack review — ${r.run_id}`,'',`Outcome: **${r.outcome}** (${r.status})`,`Automated checks: **${r.automated_checks}**`,`Human review: **${r.human_review}**`,`Delivery: **${r.delivery}**`,
     `Tokens: ${r.accounting.total_tokens ?? 'unknown'} (known lower bound ${r.accounting.known_total_tokens})`,`Candidate: ${r.candidate}`,'',...r.next_actions,'',r.note,'',
+    ...evidenceLines(r).map(line=>'- '+html(line)),
     ...r.pending.map(p=>`- Review ${html(p.criterion)}: ${html(p.reason)} — ${p.paths.map(path=>'<code>'+html(path)+'</code>').join(', ')}`),'',
     ...r.files.flatMap(f=>[`## <code>${html(f.path)}</code>`,`${f.kind}; ${f.review_required?'human review required':f.protected?'additive test change':'supporting change'}${f.truncated?'; preview truncated':''}`,
       '','<pre>'+html(f.preview)+'</pre>',''])].join('\n');
@@ -73,6 +79,6 @@ export async function exportReview(review,output,{excluded=[]}={}) {
   await writeFile(join(directory,'review.json'),json({...record,full_diff_sha256:hash(full_diff)}),{flag:'wx',mode:0o600});
   await writeFile(join(directory,'review.md'),reviewMarkdown(review),{flag:'wx',mode:0o600});
   await writeFile(join(directory,'review.diff'),full_diff,{flag:'wx',mode:0o600});
-  const page=`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>cStack review</title><style>body{font:16px/1.6 system-ui;margin:40px auto;padding:0 24px;max-width:1000px;color:#172033;background:#f4f7fb}section,details{background:white;border:1px solid #cbd5e1;border-radius:12px;padding:20px;margin:16px 0}h1{line-height:1.2}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}summary{cursor:pointer;font-weight:700}.status{font-size:20px}a{color:#1749a5}</style><h1>Review this change</h1><section class="status"><p>${html(review.status)}</p><p>Checks: ${html(review.automated_checks)} · Human review: ${html(review.human_review)} · Delivery: ${html(review.delivery)}</p><p>Tokens: ${html(review.accounting.total_tokens??'unknown')}</p></section><section><h2>Next action</h2>${review.next_actions.map(x=>'<p>'+html(x)+'</p>').join('')}<p>${html(review.note)}</p><p>Candidate: ${html(review.candidate)}</p></section>${review.files.map(f=>`<details><summary>${html(f.path)} — ${html(f.kind)}${f.review_required?' — human review required':f.protected?' — additive test change':''}</summary><p>${html(f.syntax_flags.join(', '))}</p><pre>${html(f.preview)}</pre>${f.truncated?'<p>Preview truncated; full changes are in review.diff.</p>':''}</details>`).join('')}<p><a href="review.json">Evidence summary</a> · <a href="review.diff">Full diff</a></p></html>`;
+  const page=`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>cStack review</title><style>body{font:16px/1.6 system-ui;margin:40px auto;padding:0 24px;max-width:1000px;color:#172033;background:#f4f7fb}section,details{background:white;border:1px solid #cbd5e1;border-radius:12px;padding:20px;margin:16px 0}h1{line-height:1.2}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}summary{cursor:pointer;font-weight:700}.status{font-size:20px}a{color:#1749a5}</style><h1>Review this change</h1><section class="status"><p>${html(review.status)}</p><p>Checks: ${html(review.automated_checks)} · Human review: ${html(review.human_review)} · Delivery: ${html(review.delivery)}</p><p>Tokens: ${html(review.accounting.total_tokens??'unknown')}</p></section><section><h2>Next action</h2>${[...review.next_actions,...evidenceLines(review)].map(x=>'<p>'+html(x)+'</p>').join('')}<p>${html(review.note)}</p><p>Candidate: ${html(review.candidate)}</p></section>${review.files.map(f=>`<details><summary>${html(f.path)} — ${html(f.kind)}${f.review_required?' — human review required':f.protected?' — additive test change':''}</summary><p>${html(f.syntax_flags.join(', '))}</p><pre>${html(f.preview)}</pre>${f.truncated?'<p>Preview truncated; full changes are in review.diff.</p>':''}</details>`).join('')}<p><a href="review.json">Evidence summary</a> · <a href="review.diff">Full diff</a></p></html>`;
   await writeFile(join(directory,'review.html'),page,{flag:'wx',mode:0o600});return {directory,files:['review.json','review.md','review.html','review.diff'],digest:digestOf(record)};
 }

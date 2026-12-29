@@ -16,7 +16,7 @@ function paths(value, name) {
 export function normalizeContract(raw) {
   requireThat(raw && typeof raw === 'object' && !Array.isArray(raw), 'Contract must be an object');
   const v3 = raw.schema_version === 3;
-  const allowed = new Set(['draft', 'schema_version', 'goal', 'type', 'policy', 'attempt_limit', 'criteria', 'tasks', 'implementation_paths', 'workspace_inputs', 'approved_test_fixtures', 'runner', 'budget', 'model', 'reasoning', ...(v3 ? ['project', 'source_mode', 'context', 'test_change_policy', 'worker', 'alternates'] : [])]);
+  const allowed = new Set(['draft', 'schema_version', 'goal', 'type', 'policy', 'attempt_limit', 'criteria', 'tasks', 'implementation_paths', 'workspace_inputs', 'approved_test_fixtures', 'runner', 'budget', 'model', 'reasoning', ...(v3 ? ['project', 'source_mode', 'context', 'test_change_policy', 'worker', 'alternates', 'allowed_paths'] : [])]);
   for (const key of Object.keys(raw)) requireThat(allowed.has(key), `Unknown contract property: ${key}`);
   requireThat(raw.schema_version === undefined || [2,3].includes(raw.schema_version), 'Use schema_version 2 or 3; v1 evidence cannot be promoted');
   if (v3) {
@@ -151,10 +151,19 @@ export function normalizeContract(raw) {
     inputDestinations.add(input.destination);
   }
   const b = raw.budget || {};
+  const scope = raw.allowed_paths === undefined ? undefined : strings(raw.allowed_paths,'allowed_paths',true);
+  if (scope) {
+    requireThat(Buffer.byteLength(JSON.stringify(scope))<=1000, 'allowed_paths exceeds the prompt budget');
+    for (const path of scope) {
+      relativePath(path);
+      requireThat(!/[*?[\]]/.test(path),'allowed_paths requires exact file names');
+    }
+  }
   for (const key of Object.keys(b)) requireThat(['max_attempts', 'max_active_ms', 'worker_timeout_ms', 'max_observed_tokens'].includes(key), `Unknown budget key ${key}`);
   if (v3) for (const task of normalizedTasks) requireThat(Buffer.byteLength(raw.goal + task.title + criteria.filter(c => task.criteria.includes(c.id)).map(c => c.text).join('\n')) <= 6500, 'Mandatory task text exceeds prompt budget');
   return { schema_version: v3 ? 3 : 2, type, goal: raw.goal.trim(), policy, attempt_limit: attemptLimit, criteria, tasks: normalizedTasks,
     implementation_paths: paths(raw.implementation_paths || [], 'implementation_paths'),
+    ...(scope ? {allowed_paths:scope} : {}),
     workspace_inputs: workspaceInputs.map(x => ({ source: x.source, destination: x.destination, digest: x.digest })),
     approved_test_fixtures: normalizeTestFixtures(raw.approved_test_fixtures),
     runner: v3 ? { backend: runner.backend, dependencies } : { backend: runner.backend, ...(runner.image ? { image: runner.image } : {}), ...(dependencies.length ? { dependencies } : {}) },

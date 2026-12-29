@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createWorktree, sealCandidate, manifestChanges, git } from './snapshot.mjs';
 import { verify } from './verification.mjs';
+import { outsideScope } from './file-policy.mjs';
 import { workerFor } from './workers.mjs';
 import { classifyUsage } from './usage.mjs';
 import { redact } from './util.mjs';
@@ -70,6 +71,7 @@ export async function runAlternates(run, { task, home, runner, worker, signal, r
       candidate.passing = required.filter(c => proofs[c.id]?.status === 'PASS').length;
       candidate.complete = required.length > 0 && candidate.passing === required.length;
       candidate.changed = manifestChanges(run.initial_snapshot.entries, snapshot.entries);
+      if (outsideScope(run.contract,candidate.changed).length) candidate.complete = false;
       Object.assign(attempt, { after: snapshot.source_digest, passing: candidate.passing, changed_paths: candidate.changed,
         results: Object.fromEntries(Object.entries(proofs).map(([id, p]) => [id, p.status])), decision: candidate.complete ? 'ALTERNATE_PASS' : 'ALTERNATE_FAIL' });
     } catch (e) {

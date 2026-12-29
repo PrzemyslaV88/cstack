@@ -194,7 +194,8 @@ export async function sealCandidate(run, home) {
   } catch (e) { await rm(dir, { recursive: true, force: true }); throw e; }
 }
 export function manifestChanges(before, after) {
-  const a = new Map(before.map(x => [x.path, x])), b = new Map(after.map(x => [x.path, x]));
-  return [...new Set([...a.keys(), ...b.keys()])].filter(p => JSON.stringify(a.get(p)) !== JSON.stringify(b.get(p)))
-    .filter(p => (b.get(p) || a.get(p)).type !== 'directory').sort();
+  // Replacing a file with a directory still deletes the original file.
+  const files = entries => new Map(entries.filter(x => x.type !== 'directory').map(x => [x.path, x]));
+  const a = files(before), b = files(after);
+  return [...new Set([...a.keys(), ...b.keys()])].filter(p => JSON.stringify(a.get(p)) !== JSON.stringify(b.get(p))).sort();
 }

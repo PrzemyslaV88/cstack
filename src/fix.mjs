@@ -15,6 +15,7 @@ import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { setupProject } from './setup.mjs';
 import { createJobPlan, runJobPlan } from './job-plan.mjs';
+import { requestedFile, requestedItems } from './requirements.mjs';
 import { createWorktree, linkEnvironment, git } from './snapshot.mjs';
 import { resolveDependencies } from './environment.mjs';
 import { workers, workerNames } from './workers.mjs';
@@ -27,6 +28,7 @@ import { CstackError, requireThat, dataHome, exactKeys, safeId, digestOf } from 
 
 export const DRAFT_FILE = 'cstack-checks.json';
 export function draftPrompt(goal, { direct = false, retained = 0 } = {}) {
+  const items = requestedItems(goal);
   return [
     'You are drafting acceptance checks. Do NOT fix, refactor or edit any project file.',
     `Requested change: ${goal}`,
@@ -37,7 +39,10 @@ export function draftPrompt(goal, { direct = false, retained = 0 } = {}) {
     '{"criteria":[{"id":"BEHAVIOR","kind":"probe","text":"<observable requirement>","argv":["node","--input-type=module","-e","<driver>"],"cases":[{"id":"bug","stdin":"<input>","expect_json":<value>},{"id":"still-works","stdin":"<input>","expect_json":<value>}]}]}',
     'Rules: 1-3 probe criteria, 2-8 cases each. argv is an array (no shell) that runs the project\'s own code with its installed runtime (node -e, python -c or a project CLI), reads stdin and prints JSON (expect_json) or exact text (expect_stdout).',
     'Checks run offline in a read-only sandbox from the repository root. Include at least one case that FAILS with today\'s code because of the requested change, and at least one case that already works and must keep working.',
-    'Prefer one short driver. Cover each distinct decision. Test an interaction with an earlier rule by varying one condition.',
+    'Use one short probe with several cases when possible. Each command and stdin pair must be unique across the entire draft. Cover each distinct decision. Test an interaction with an earlier rule by varying one condition.',
+    'Separate requested outcomes, exclusions and boundaries. Challenge a partial fix with a similar input that should produce a different answer.',
+    ...(items.length ? ['Use one probe for multiple items. Give each item below a distinct required case. Prefix its case ID with the item number and a hyphen, e.g. R1-accept. Test the actual wording of each item.',
+      ...items.map(item=>item.id+' '+item.text)] : []),
     coverageAdvice,
     'Give each case a short descriptive ID naming the condition and expected outcome. The repair worker sees case IDs but no private inputs.',
     'For permission or intent, pair an allowed action with a similar direct and indirect refusal or cancellation. Include an ordinary request without permission. For identity, keep the action constant and change only the person or scope. For shared data, reuse the original buffer after handoff.',
@@ -125,6 +130,7 @@ function followUp(prior, criteria, explicit) {
 export async function fixDraft({ repo = '.', goal, worker = 'codex', checks, yes = false, home = dataHome(), signal, draftWorker, fixWorker, onEvent } = {}) {
   requireThat(typeof goal === 'string' && goal.trim().length >= 5, 'Describe the change: cstack fix "GOAL"', 'INVALID');
   requireThat(workerNames.includes(worker), 'worker must be ' + workerNames.join(' or '), 'INVALID');
+  const file = requestedFile(goal);
   const root = await realpath(resolve(repo)), id = randomUUID(), dir = join(resolve(home), 'fixes', id);
   const setup = await setupProject(root, { home, signal });
   if (!setup.ready) return { schema_version: 1, id, outcome: 'needs_you', stage: 'setup', reason: 'Project setup is not ready: ' + setup.next_action, next_action: setup.next_action };
@@ -143,6 +149,11 @@ export async function fixDraft({ repo = '.', goal, worker = 'codex', checks, yes
     draftTokens = drafted.tokens;
     source = 'drafted by ' + worker;
   }
+  if (file) {
+    requireThat(spec.allowed_paths===undefined || (Array.isArray(spec.allowed_paths) && spec.allowed_paths.length===1 && spec.allowed_paths[0]===file),
+      'The requested file conflicts with allowed_paths in the supplied checks.', 'CHECK_CONFLICT');
+    spec.allowed_paths=[file];
+  }
   if (prior && Array.isArray(spec.criteria)) {
     if (!checks) await git(root, 'merge-base', '--is-ancestor', prior.base, 'HEAD').catch(() => {
       throw new CstackError('Branch history changed. Supply the current requirements with --checks.', 'PLAN_STALE');
@@ -160,19 +171,22 @@ export async function fixDraft({ repo = '.', goal, worker = 'codex', checks, yes
   const baselineRun = await loadRun(local.baseline_run, home);
   requireThat(baselineRun.origin.ref === ref, 'Branch changed while drafting. Start a new fix.', 'PLAN_STALE');
   const cases = summarizeCases(baselineRun.baseline, frozen.criteria);
+  const evidence = { ...(frozen.allowed_paths ? {allowed_paths:frozen.allowed_paths} : {}),
+    ...(plan.requirements ? {requirements:plan.requirements} : {}) };
   const record = { schema_version: 1, id, goal, worker, source, draft_tokens: draftTokens, plan: plan.plan, plan_digest: plan.digest, ready: plan.ready, code: plan.code, created_at: new Date().toISOString() };
   if (history) record.check_history = history;
   await atomicJson(join(dir, 'fix.json'), record);
   if (!plan.ready) {
     const reason = plan.code === 'ALREADY_SATISFIED' ? 'The checks already pass on the current code, so they do not demonstrate the requested change. Rephrase the goal or supply checks with --checks.'
+      : plan.code === 'MISSING_REQUIREMENT' ? 'Clarify the goal or supply complete checks with --checks. No required case for '+plan.requirements.filter(r=>r.status==='MISSING').map(r=>r.id+' '+r.text).join(', ')
       : plan.code === 'UNMEASURED_DRAFT' ? 'A drafted check crashed or returned malformed output. Check the driver and capture the expected behaviour as an observable value.'
       : plan.code === 'MISSING_PRESERVATION' ? 'The draft reproduces a failure. Add a distinct required example that already passes and should keep working.'
       : plan.code === 'DUPLICATE_DRAFT_INPUT' ? 'The draft runs the same input through the same command twice. Use distinct inputs for the bug and the behaviour to preserve.'
       : plan.code === 'FAILURE_NOT_REPRODUCED' ? 'The new checks do not demonstrate the requested failure. Rephrase the goal or supply checks with --checks.'
       : 'The checks could not run on the current code: ' + plan.code;
-    return { schema_version: 1, id, code: plan.code, baseline_run: plan.baseline_run, outcome: plan.code === 'BASELINE_ERROR' ? 'failed' : 'needs_you', stage: 'checks', reason, checks_source: source, draft_tokens: draftTokens, cases, check_history: history, plan: plan.plan, next_action: reason };
+    return { schema_version: 1, id, code: plan.code, baseline_run: plan.baseline_run, outcome: plan.code === 'BASELINE_ERROR' ? 'failed' : 'needs_you', stage: 'checks', reason, checks_source: source, draft_tokens: draftTokens, ...evidence, cases, check_history: history, plan: plan.plan, next_action: reason };
   }
-  if (!yes || history?.superseded.length) return { schema_version: 1, id, outcome: 'needs_you', stage: 'approve', checks_source: source, draft_tokens: draftTokens, cases, check_history: history,
+  if (!yes || history?.superseded.length) return { schema_version: 1, id, outcome: 'needs_you', stage: 'approve', checks_source: source, draft_tokens: draftTokens, ...evidence, cases, check_history: history,
     reason: history?.superseded.length ? 'Explicit checks replace earlier requirements. Review the superseded cases before approving.' : 'Review the expected behavior below. The fix will be judged only against these checks.',
     next_action: `If these expectations are right, run: cstack fix --approve ${id}`, plan: plan.plan, plan_digest: plan.digest };
   return fixApprove(id, { home, signal, fixWorker, onEvent, approvedBy: 'flag --yes (not reviewed by a person)' });
@@ -184,14 +198,17 @@ export async function fixApprove(id, { home = dataHome(), signal, fixWorker, onE
   requireThat(record.ready, 'This fix has no reproducing checks to approve: ' + record.code, 'PLAN_NOT_READY');
   // The digest recorded when the expectations were shown: a changed plan is refused (PLAN_CHANGED).
   const run = await runJobPlan(record.plan, record.plan_digest, { home, signal, onEvent, worker: fixWorker, fixId: id, history: record.check_history });
-  const status = await effectiveStatus(run), review = reviewDetails(run);
+  const status = await effectiveStatus(run), review = reviewDetails(run,status);
   await atomicJson(join(dir, 'approval.json'), { approved_by: approvedBy, plan_digest: record.plan_digest, run_id: run.id, at: new Date().toISOString() });
   return { schema_version: 1, id, stage: 'fix', run_id: run.id, outcome: outcomeOf(status), status, reason: run.reason, approved_by: approvedBy,
     draft_tokens: record.draft_tokens ?? null,
     total_tokens: record.draft_tokens == null || run.accounting?.total_tokens == null ? null : record.draft_tokens + run.accounting.total_tokens,
     review: review.pending, changed_paths: run.changed_paths, worktree: run.worktree,
+    ...(review.allowed_paths ? {allowed_paths:review.allowed_paths,out_of_scope:review.out_of_scope} : {}),
+    ...(review.requirements ? {requirements:review.requirements} : {}),
     check_history: run.check_history, case_counts: caseCounts(probeChanges(run)), attempts: run.attempts.length, local_repair: run.local_repair,
     next_action: status === 'VERIFIED' ? `Preview with: cstack patch ${run.id} --out DIR, then apply with: cstack apply ${run.id} --repo REPO --snapshot ${run.snapshot.source_digest}`
-      : review.pending.length ? 'A person must review: ' + review.pending.map(p => p.criterion).join(', ') : 'Inspect the report: cstack report ' + run.id };
+      : review.out_of_scope?.length ? 'Restore out-of-scope files in the candidate, then run cstack resume ' + run.id
+      : status==='NEEDS_MANUAL_VERIFICATION' && review.pending.length ? 'A person must review: ' + review.pending.map(p => p.criterion).join(', ') : 'Inspect the report: cstack report ' + run.id };
 }
 export const fixExitCodes = { done: 0, failed: 2, needs_you: 3, running: 2 };

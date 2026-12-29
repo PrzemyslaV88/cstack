@@ -1,6 +1,12 @@
 import { posix } from 'node:path';
 import { requireThat } from './util.mjs';
 
+// implementation_paths identifies a qualifying edit. allowed_paths, when
+// explicitly supplied, constrains every changed file including tests.
+export function outsideScope(contract, changed) {
+  return contract.allowed_paths ? changed.filter(p=>!contract.allowed_paths.includes(p)) : [];
+}
+
 export const testPath = p => /(^|\/)(__tests__|tests?|testing|specs?|fixtures|testdata|test_data)(\/|$)|(^|\/)test_[^/]+\.py$|(^|\/)test-[^/]+\.mjs$|_test\.(py|go|rb)$|\.(test|spec)\.[^.]+$/i.test(p);
 export const configPath = p => /(^|\/)(\.github|\.codex|\.cstack)(\/|$)|(^|\/)(package(-lock)?\.json|AGENTS\.md|conftest\.py|pytest\.ini|tox\.ini|.*\.config\.[^.]+)$/.test(p);
 export const credentialPath = p => /(^|\/)(\.env(?:\.(?!example$|sample$)[^/]*)?|auth\.json|\.npmrc|id_rsa|id_ed25519)$|\.(pem|key|p12)$/i.test(p);

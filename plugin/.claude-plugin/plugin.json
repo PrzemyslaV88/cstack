@@ -1,6 +1,6 @@
 {
   "name": "cstack",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Verify any agent's change before it is called done, run sandbox-checked repairs with Claude Code or Codex workers, and map dependencies and change impact.",
   "author": { "name": "cStack" },
   "homepage": "https://github.com/PrzemyslaV88/cstack",

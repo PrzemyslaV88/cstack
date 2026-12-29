@@ -2,7 +2,7 @@ import { readFile, writeFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { changedHunks } from './context.mjs';
 import { tokens } from './imports.mjs';
-import { configPath, credentialPath, testPath } from './file-policy.mjs';
+import { configPath, credentialPath, testPath, outsideScope } from './file-policy.mjs';
 import { createWorktree, fingerprint, git, sealCandidate } from './snapshot.mjs';
 import { replaceTree } from './alternates.mjs';
 import { observedCases, probeChanges, verify } from './verification.mjs';
@@ -62,6 +62,7 @@ export async function tryLocalRepair(run, { home, runner, signal, remaining, per
   const working = new Set(changes.filter(x=>['PRESERVED','FIXED'].includes(x.change)).map(x=>x.criterion));
   if (!changes.some(x => x.change === 'REGRESSION' && working.has(x.criterion))) return;
 
+  if (outsideScope(c,run.changed_paths).length) return;
   const [path] = run.changed_paths;
   if (!/\.(?:[cm]?[jt]s|py)$/.test(path) || testPath(path) || configPath(path) || credentialPath(path) ||
       /(^|\/)(\.[^/]+|node_modules|vendor|dist|build|coverage)\//.test(path) ||

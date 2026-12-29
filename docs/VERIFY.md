@@ -17,6 +17,8 @@ In Claude Code (`/plugin install cstack --marketplace PrzemyslaV88/cstack`) it i
 
 ## What it proves
 
+For a task with a file limit, put [`allowed_paths`](CONTRACT.md#file-limits-schema-3) in the frozen checks. For example, `"allowed_paths": ["calc.mjs"]` blocks a change that also adds a test file, even if every example passes. The result lists those files in `out_of_scope`.
+
 1. **The checks detect the problem.** A private worktree is created at the base
    revision (`--base`, default `HEAD`) and the checks run there first. For a `FIX`
    they should fail. If they already pass, the result is `needs_you`: the checks do

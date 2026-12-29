@@ -19,6 +19,20 @@ function scripted(plan, log = []) {
   };
 }
 
+test('A passing alternate that edits outside the file limit cannot displace a compliant repair', async t => {
+  const f = await fixture(t);
+  const run = await beginRun({ ...f, contract: withAlternates({allowed_paths:['calc.mjs']}) });
+  await processRun(run,{home:f.home,worker:scripted({
+    main1:{write:{'calc.mjs':wrong}},
+    alt1:{write:{'calc.mjs':right,'extra.test.mjs':'// additional test'}},
+    alt2:{write:{'calc.mjs':right}},
+  })});
+  assert.equal(run.status,'VERIFIED',run.reason);
+  assert.equal(run.alternates_summary.selected.worker,'claude');
+  assert.deepEqual(run.changed_paths,['calc.mjs']);
+  assert.equal(run.attempts[1].decision,'ALTERNATE_FAIL');
+});
+
 test('ALT-01: after a failed attempt, parallel alternates on different workers run and the passing one is adopted', async t => {
   const f = await fixture(t), log = [];
   const run = await beginRun({ ...f, contract: withAlternates() });

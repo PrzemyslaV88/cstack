@@ -1,4 +1,4 @@
-# Repairing a bug with cStack 0.10
+# Repairing a bug with cStack 0.11
 
 Start in a clean Git checkout. A probe runs a command with a specific input and compares the result with an expected value.
 
@@ -22,6 +22,23 @@ cstack apply RUN_ID --repo . --snapshot SHA256
 ```
 
 Review the diff and commit the applied change in Git before the next repair. cStack leaves committing and pushing to you.
+
+## Checking the whole request
+
+Give each observable outcome its own line. Include a case that already works.
+
+```sh
+cstack fix 'Repair addition. Only edit calc.mjs.
+- Add two positive numbers.
+- Handle a negative first number.
+- Keep adding zero unchanged.' --repo .
+```
+
+For automatic drafts, cStack numbers bullet points and numbered list items in order. Each item needs a required case with a matching prefix such as `R2-mixed-signs`. The controller checks the actual input and expected result against the original code. A missing link returns `MISSING_REQUIREMENT` before a repair worker starts, even with `--yes`. Optional checks and inherited checks cannot fill an empty slot. Planning baselines are for inspection. Resume the repair run after approval.
+
+Compare each line with its cases. For example, a test of `4 + 2` labelled `R2-mixed-signs` would be a bad check despite its label. A passing case only establishes its own result. Try another value and a nearby case where the answer should change. For plain prose, the `draft` rows show the worker's interpretation. cStack cannot count every implied requirement. Supplying `--checks` makes your own criteria authoritative and skips automatic mapping.
+
+For a single file, use a standalone sentence such as `Only edit calc.mjs.` or `For implementation edit only src/Module.ts.` The English forms `only edit`, `edit only`, `modify` and `change` accept simple relative filenames with an extension. Check the displayed allowed files before approval. For multiple files, paths with spaces or other wording, set [`allowed_paths`](CONTRACT.md#file-limits-schema-3) in your checks. If a repair includes an extra file, inspect the candidate, restore the unexpected changes there and resume to rerun verification.
 
 ## What carries over
 

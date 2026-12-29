@@ -38,6 +38,12 @@ At least one criterion must be required. Every task must refer to a required out
 
 `implementation_paths` is an optional list of relative paths or simple `*`/`**` patterns. Configuration, SQL, styles and templates can count as implementation. Without an explicit list, ordinary behavior-bearing artifacts count, while tests and documentation alone do not. Existing tests, direct node-test oracles and test/agent configuration changes require a snapshot-bound `change-review` approval, except additive Python test changes described below.
 
+## File limits (schema 3)
+
+Set `"allowed_paths": ["src/calc.mjs", "test/calc.test.mjs"]` to limit the entire change. Use a nonempty list of unique, exact repository-relative filenames. The JSON list can occupy up to 1,000 bytes. Wildcards are rejected. Omitting the field keeps the existing policy.
+
+`implementation_paths` decides which changes qualify as the implementation. `allowed_paths` checks every changed file, including added tests, deletions and both sides of a rename. A passing implementation with any extra file is blocked. The file limit applies to the candidate compared with the original snapshot. It does not restrict what a worker can read or prevent temporary writes inside its worktree. Test integrity and review requirements still apply to the allowed files.
+
 ## Test changes (schema 3)
 
 `test_change_policy` is `additive` (the schema 3 default) or `review`. Under `review`, every changed existing test or configuration file needs `change-review`. Contracts frozen before this field existed keep `review` semantics; schema 2 contracts always use `review`.

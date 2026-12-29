@@ -22,7 +22,7 @@ import { CstackError, requireThat, dataHome, digestOf, exactKeys } from './util.
 import { within } from './repository.mjs';
 import { join } from 'node:path';
 
-const checkKeys = ['goal', 'type', 'policy', 'criteria', 'tasks', 'implementation_paths', 'context', 'approved_test_fixtures', 'test_change_policy', 'dependencies', 'timeout_ms'];
+const checkKeys = ['goal', 'type', 'policy', 'criteria', 'tasks', 'implementation_paths', 'allowed_paths', 'context', 'approved_test_fixtures', 'test_change_policy', 'dependencies', 'timeout_ms'];
 export const exitCodes = { done: 0, failed: 2, needs_you: 3, running: 2 };
 
 function parse(text, where) {
@@ -58,6 +58,7 @@ export function verifyContract(spec, { goal, dependencies }) {
     attempt_limit: 1, budget: { max_attempts: 1, max_active_ms: timeout, worker_timeout_ms: 120_000, max_observed_tokens: 1 },
     criteria: spec.criteria, ...(spec.tasks ? { tasks: spec.tasks } : {}),
     ...(spec.implementation_paths ? { implementation_paths: spec.implementation_paths } : {}),
+    ...(spec.allowed_paths !== undefined ? { allowed_paths:spec.allowed_paths } : {}),
     ...(spec.approved_test_fixtures ? { approved_test_fixtures: spec.approved_test_fixtures } : {}),
     ...(spec.test_change_policy ? { test_change_policy: spec.test_change_policy } : {}),
     context: spec.context || { policy: 'none' }, runner: { backend: 'host', dependencies } };
@@ -99,7 +100,7 @@ function failingChecks(run) {
     .map(c => ({ id: c.id, text: c.text, status: run.results[c.id]?.status || 'NOT_RUN', diagnostic: (run.results[c.id]?.diagnostic || '').slice(0, 600) }));
 }
 export async function summarizeVerify(run, home = dataHome()) {
-  const status = await effectiveStatus(run), review = reviewDetails(run), failing = failingChecks(run);
+  const status = await effectiveStatus(run), review = reviewDetails(run,status), failing = failingChecks(run);
   const baseline = probeBaseline(run.contract.criteria, run.baseline);
   const changes = probeChanges(run);
   let reason;
@@ -119,6 +120,7 @@ export async function summarizeVerify(run, home = dataHome()) {
     baseline_reproduced: run.contract.type === 'FIX' ? baseline === 'FAIL' : null,
     probe_baseline: baseline, probe_changes: changes, case_counts: caseCounts(changes),
     checks: Object.fromEntries(run.contract.criteria.map(c => [c.id, { required: c.required, kind: c.kind, baseline: run.baseline[c.id]?.status || 'NOT_RUN', change: run.results[c.id]?.status || 'NOT_RUN' }])),
+    ...(review.allowed_paths ? {allowed_paths:review.allowed_paths,out_of_scope:review.out_of_scope} : {}),
     failing, changed_paths: run.changed_paths || [], review: { pending: review.pending, additive_test_changes: review.additive_test_changes, test_changes: review.test_changes },
     imported: run.verify?.imported || null, dependencies: (run.environment?.links || []).map(l => l.path), model_invoked: false,
     report: join(home, 'runs', run.id, 'report.md') };

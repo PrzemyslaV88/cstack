@@ -123,7 +123,7 @@ async function main() {
     const status = await effectiveStatus(run);
     console.log(json({ id: run.id, outcome: outcomeOf(status), status, goal: run.contract.goal, candidate: run.snapshot?.source_digest,
       attempts: run.attempts.length, tasks: run.tasks, usage: usageTotals(run.usage), allowance_remaining: 'unknown', reason: run.reason, worktree: run.worktree,
-      checks_for_snapshot: reviewDetails(run), metrics: run.metrics || {} })); return;
+      checks_for_snapshot: reviewDetails(run,status), metrics: run.metrics || {} })); return;
   }
   if (op === 'report') { console.log(await writeReport(run)); return; }
   if (op === 'resume') { await execute(run); return; }
@@ -146,7 +146,7 @@ async function execute(run) {
       if (['attempt_reserved', 'worker_finished', 'verified_candidate', 'run_stopped'].includes(e.kind)) console.error(`${e.kind}: ${e.status}; reserved attempts ${e.attempts}`);
     } });
     const status = await effectiveStatus(result);
-    console.log(json({ id: result.id, outcome: outcomeOf(status), status, reason: result.reason, checks_for_snapshot: reviewDetails(result), report: join(dataHome(), 'runs', result.id, 'report.md') }));
+    console.log(json({ id: result.id, outcome: outcomeOf(status), status, reason: result.reason, checks_for_snapshot: reviewDetails(result,status), report: join(dataHome(), 'runs', result.id, 'report.md') }));
     if (!['VERIFIED', 'INVESTIGATED'].includes(status)) process.exitCode = 2;
   } finally { process.removeListener('SIGINT', cancel); process.removeListener('SIGTERM', cancel); }
 }

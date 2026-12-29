@@ -1,5 +1,17 @@
 # Validation records
 
+## 0.11 repair checks
+
+The macOS release run on 29 December 2026 (UTC) passed all 296 Node tests, 90 benchmark tests and four offline grader tests. The packaged plugin passed 58 targeted tests. No tests were skipped. Syntax checks for 125 JavaScript modules, the plugin build and the offline demo passed.
+
+Three questions guide this release.
+
+1. **Did cStack capture the request?** Compare the user's wording with the expected answers shown before approval. [IFEval](https://arxiv.org/abs/2311.07911) evaluates instructions with objectively checkable conditions. In cStack, an explicit file limit is one such condition.
+2. **Is every item covered?** Run [the checklist tests](../test/requirements.test.mjs). Drop one requirement, repeat an old case, try to resume a rejected plan and submit a correct fix with an extra file. Then restore the missing check or remove the extra file and verify the permitted repair. A case label provides a link. A reviewer still needs to check the meaning.
+3. **Is the result correct?** Following [SWE-bench Verified](https://openai.com/index/introducing-swe-bench-verified/), check the requested change and previously working behavior separately. Following [EvalPlus](https://arxiv.org/abs/2305.01210), challenge accepted patches with inputs withheld from both drafting and repair. Count a verified patch that fails those checks as a false acceptance. Include stopped drafts in the task completion rate.
+
+For comparisons, keep the starting source, task wording, worker settings and private checks fixed. Record which cases already failed on the original source, which were fixed and which regressed. Report changes made after seeing a failure separately from fresh tasks. Token counts and elapsed time only describe the work that ran. An early stop can look cheap while delivering nothing.
+
 ## 0.10 repair checks
 
 The macOS release run on 29 December 2026 passed all 287 Node tests, 90 benchmark tests and four offline grader tests. The packaged plugin passed all 43 tests from the local repair suite and the five suites listed under 0.9. No tests were skipped. Syntax checks for 123 JavaScript modules, the plugin build and the offline demo passed.
