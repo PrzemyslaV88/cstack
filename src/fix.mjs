@@ -33,6 +33,7 @@ export function draftPrompt(goal) {
     '{"criteria":[{"id":"BEHAVIOR","kind":"probe","text":"<observable requirement>","argv":["node","--input-type=module","-e","<driver>"],"cases":[{"id":"bug","stdin":"<input>","expect_json":<value>},{"id":"still-works","stdin":"<input>","expect_json":<value>}]}]}',
     'Rules: 1-3 probe criteria, 2-8 cases each. argv is an array (no shell) that runs the project\'s own code with its installed runtime (node -e, python -c or a project CLI), reads stdin and prints JSON (expect_json) or exact text (expect_stdout).',
     'Checks run offline in a read-only sandbox from the repository root. Include at least one case that FAILS with today\'s code because of the requested change, and at least one case that already works and must keep working.',
+    'Use distinct inputs. Pick a realistic interaction between the new rule and an earlier one. Change just one condition so the expected outcome flips. For permissions, include a refusal and a genuinely allowed request with similar wording.',
     'Expected values must come from the requested behavior, not from the current output. Do not add tests, comments or any other file.',
   ].join('\n');
 }
@@ -43,7 +44,8 @@ function summarizeCases(baseline, criteria) {
     for (const item of c.cases) {
       const d = details.find(x => x.id === item.id);
       rows.push({ criterion: c.id, case: item.id, input: item.stdin, expected: Object.hasOwn(item, 'expect_json') ? item.expect_json : item.expect_stdout,
-        today: d ? (d.pass ? 'passes' : d.observed ?? d.diagnostic) : 'not run', fails_today: d ? !d.pass : null });
+        today: d ? (d.pass ? 'passes' : d.observed ?? d.diagnostic) : 'not run',
+        fails_today: d?.exit_code === 0 && !d.malformed && ['PASS','FAIL'].includes(baseline[c.id].status) ? !d.pass : null });
     }
   }
   return rows;
@@ -88,7 +90,7 @@ export async function fixDraft({ repo = '.', goal, worker = 'codex', checks, yes
   await mkdir(dir, { recursive: true, mode: 0o700 });
   const acceptance = join(dir, 'acceptance.json');
   await atomicJson(acceptance, { ...spec, worker });
-  const plan = await createJobPlan({ repo: root, profilePath: setup.profile, acceptancePath: acceptance, goal, output: join(dir, 'plan'), worker, home, signal });
+  const plan = await createJobPlan({ repo: root, profilePath: setup.profile, acceptancePath: acceptance, goal, output: join(dir, 'plan'), worker, home, signal, automaticDraft: !checks });
   const frozen = await readJson(join(dir, 'plan', 'contract.json')), local = await readJson(join(dir, 'plan', 'local.json'));
   const baselineRun = await loadRun(local.baseline_run, home);
   const cases = summarizeCases(baselineRun.baseline, frozen.criteria);
@@ -96,6 +98,9 @@ export async function fixDraft({ repo = '.', goal, worker = 'codex', checks, yes
   await atomicJson(join(dir, 'fix.json'), record);
   if (!plan.ready) {
     const reason = plan.code === 'ALREADY_SATISFIED' ? 'The checks already pass on the current code, so they do not demonstrate the requested change. Rephrase the goal or supply checks with --checks.'
+      : plan.code === 'UNMEASURED_DRAFT' ? 'A drafted check crashed or returned malformed output. Check the driver and capture the expected behaviour as an observable value.'
+      : plan.code === 'MISSING_PRESERVATION' ? 'The draft reproduces a failure. Add a distinct required example that already passes and should keep working.'
+      : plan.code === 'DUPLICATE_DRAFT_INPUT' ? 'The draft runs the same input through the same command twice. Use distinct inputs for the bug and the behaviour to preserve.'
       : plan.code === 'FAILURE_NOT_REPRODUCED' ? 'No check fails on the current code, so the problem is not reproduced. Rephrase the goal or supply checks with --checks.'
       : 'The checks could not run on the current code: ' + plan.code;
     return { schema_version: 1, id, outcome: plan.code === 'BASELINE_ERROR' ? 'failed' : 'needs_you', stage: 'checks', reason, checks_source: source, cases, plan: plan.plan, next_action: reason };

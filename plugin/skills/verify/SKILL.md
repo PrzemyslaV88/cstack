@@ -14,6 +14,13 @@ outputs). Prefer a file committed before the change, for example
 cannot weaken its own checks, and any edit to it needs human review. A file outside
 the repository is used as given. Never edit the checks to obtain a pass.
 
+Keep the earlier accepted examples in the checks file for a follow-up.
+Compare the new rule with a nearby case that should behave differently. Inspect
+`probe_changes` in the JSON result. A group may still fail while individual cases
+move in opposite directions. A `REGRESSION` lost a previously passing case.
+`STILL_FAILING` never passed on the base. Resolve any `UNMEASURED` observation
+before drawing conclusions about that case. Check the overall outcome separately.
+
 1. When the change is ready, run
    `node "$VERIFY" --repo "$REPO" --checks "$CHECKS" --format json`.
    Add `--base REV` when the change is already committed (default `HEAD`).

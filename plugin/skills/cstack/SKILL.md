@@ -12,14 +12,19 @@ Fastest path for a new repair:
 
 - Run `node "$CSTACK" fix "GOAL" --repo "$REPO" --worker claude --format json` in
   Claude Code (`--worker codex` in Codex). It sets up the project, lets the worker
-  draft probe checks only, and proves at least one fails on today's code.
+  draft probe checks only, and looks for both a failing input and a distinct passing input to preserve.
 - Show the user the returned `cases` as a short table: input, expected, today. Ask
   whether those expectations are right. Only after the user agrees, run
   `node "$CSTACK" fix --approve FIX_ID --format json`. Never approve on their behalf
   and never use `--yes` unless the user asked to skip the review.
-- Report the `outcome`. On `needs_you` at stage `checks`, the drafted checks did not
-  reproduce the problem: ask the user for the expected behavior or a checks file
-  (`--checks FILE`).
+- Report the `outcome`. At stage `checks`, read the reason. If a drafted check
+  duplicates an input or misses a working case, use the existing requirements
+  to supply a distinguishing example in the next draft. Keep the original
+  failure. Ask for clarification only if the expected behaviour is unclear.
+- Before a retry, distinguish a broken earlier case from a request still unmet.
+  Trace the same decision through its other callers. Preserve the passing side
+  of the boundary and rerun both sides. If a copy or guard looks removable,
+  test what happens when the caller reuses its input or events arrive late.
 
 Step by step, for full control:
 

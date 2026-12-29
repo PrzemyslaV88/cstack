@@ -14,6 +14,7 @@
 import { readFile, realpath } from 'node:fs/promises';
 import { resolve, relative, sep, posix } from 'node:path';
 import { beginRun, processRun, effectiveStatus, reviewDetails, outcomeOf } from './core.mjs';
+import { observedCases, probeChanges } from './verification.mjs';
 import { captureOrigin, overlayOrigin, linkEnvironment, git } from './snapshot.mjs';
 import { discoverDependencies } from './environment-plan.mjs';
 import { loadRun, lockRun, unlockRun, commitRun, exportState } from './store.mjs';
@@ -99,7 +100,7 @@ function failingChecks(run) {
 }
 export async function summarizeVerify(run, home = dataHome()) {
   const status = await effectiveStatus(run), review = reviewDetails(run), failing = failingChecks(run);
-  const baselinePass = run.contract.criteria.filter(c => c.required && c.kind !== 'manual').every(c => run.baseline[c.id]?.status === 'PASS');
+  const reproduced = run.contract.criteria.some(c => c.required && c.kind === 'probe' && [...observedCases(run.baseline[c.id]).values()].includes(false));
   let reason;
   if (status === 'VERIFIED') reason = 'All required checks pass on this change with current evidence, and no review is pending.';
   else if (status === 'ALREADY_SATISFIED') reason = 'The checks already pass on the base revision, so they do not show that this change does anything. Add a check that fails without the change, or use "type": "REFACTOR" for a behavior-preserving change.';
@@ -114,7 +115,8 @@ export async function summarizeVerify(run, home = dataHome()) {
     : 'Do not report done. Fix the change (or the environment problem named in the reason) and run verify again.';
   return { schema_version: 1, id: run.id, outcome, status, reason, next_action: next,
     base: run.verify?.base || run.base, checks_file: run.verify?.checks || null,
-    baseline_reproduced: run.contract.type === 'FIX' ? !baselinePass : null,
+    baseline_reproduced: run.contract.type === 'FIX' ? reproduced : null,
+    probe_changes: probeChanges(run),
     checks: Object.fromEntries(run.contract.criteria.map(c => [c.id, { required: c.required, kind: c.kind, baseline: run.baseline[c.id]?.status || 'NOT_RUN', change: run.results[c.id]?.status || 'NOT_RUN' }])),
     failing, changed_paths: run.changed_paths || [], review: { pending: review.pending, additive_test_changes: review.additive_test_changes, test_changes: review.test_changes },
     imported: run.verify?.imported || null, dependencies: (run.environment?.links || []).map(l => l.path), model_invoked: false,

@@ -583,7 +583,7 @@
     },
     "alternates": {
       "type": "object",
-      "description": "After the first failed attempt, run up to three independent attempts in parallel (optionally on different workers) and adopt the smallest change that passes every required check; it then faces all normal gates.",
+      "description": "After the first failed attempt, run up to three independent attempts in parallel (optionally on different workers) and select a passing change by fewest counted paths, then slot order. Ignore new test files in that count. All normal gates still apply.",
       "properties": {
         "count": {
           "type": "integer",

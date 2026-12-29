@@ -147,6 +147,8 @@ function deliveryDecision(run) {
 }
 export function promptFor(run, task, context) {
   const previous = run.attempts.filter(a => a.task_id === task.id);
+  const advice = run.contract.type === 'INVESTIGATE' ? '' :
+    'Trace every path that applies the same rule. Check one realistic interaction and a nearby case that must stay unchanged. Share genuinely identical decisions. Before removing a guard or copy, test the ordering or ownership it protects. On retry, explain what the failing case disproves and preserve earlier passes.';
   if(run.contract.schema_version===3){
     const mandatory=[run.contract.type==='INVESTIGATE'?'Deliver the requested investigation.':'Deliver the requested behavior.',
       'One coding worker. No subagents, push, deployment, credential/controller access, test weakening or dependency installs.',
@@ -158,8 +160,8 @@ export function promptFor(run, task, context) {
       `Implementation paths: ${run.contract.implementation_paths.join(', ')||'behavior-changing implementation'}`].join('\n');
     requireThat(Buffer.byteLength(mandatory)<=8000,'Mandatory prompt exceeds reserved budget');
     const feedback=utf8Lines(failurePacket(run),5800);
-    const meta=utf8Lines(`Context policy: ${context.policy}; partial coverage: ${context.coverage?.partial||false}; omitted explicit: ${context.omitted_explicit?.length||0}\nSelected: ${context.files.join(', ')}\nPrevious attempt: ${previous.at(-1)?.reason||'none'}\nUnchanged excerpts in this thread are omitted. Full context is sent to a new thread.\nReport diagnosis and blockers; prose is not a completion signal.`,1800);
-    const prompt=[mandatory,feedback,context.text,meta].join('\n\n');requireThat(Buffer.byteLength(prompt)<=32000,'Prompt byte limit exceeded');return prompt;
+    const meta=utf8Lines(`Context policy: ${context.policy}; partial coverage: ${context.coverage?.partial||false}; omitted explicit: ${context.omitted_explicit?.length||0}\nSelected: ${context.files.join(', ')}\nPrevious attempt: ${previous.at(-1)?.reason||'none'}\nUnchanged excerpts in this thread are omitted. Full context is sent to a new thread.\nReport diagnosis and blockers; prose is not a completion signal.`,1800-Buffer.byteLength(advice)-2);
+    const prompt=[mandatory,feedback,advice,context.text,meta].join('\n\n');requireThat(Buffer.byteLength(prompt)<=32000,'Prompt byte limit exceeded');return prompt;
   }
   const resuming = Boolean(run.thread_id && previous.length);
   return [run.contract.type === 'INVESTIGATE' ? 'Deliver the requested investigation.' : 'Deliver the requested behavior, not an audit or a plan.',
@@ -169,6 +171,7 @@ export function promptFor(run, task, context) {
     `Task ${task.id}: ${resuming ? task.title.slice(0, 240) : task.title}`,
     ...run.contract.criteria.filter(c => task.criteria.includes(c.id)).map(c => `${c.id}: ${c.text}`),
     `Implementation artifacts: ${run.contract.implementation_paths.join(', ') || 'behavior-changing source/configuration; not documentation or tests alone'}`,
+    advice,
     failurePacket(run),
     `Focused files: ${context.files.join(', ')}`, `Import neighbours: ${JSON.stringify(context.edges)}`,
     previous.length ? `Last attempt: ${previous.at(-1).number}: ${previous.at(-1).reason || previous.at(-1).status}. Revise your diagnosis; do not repeat a failed patch.` : '',

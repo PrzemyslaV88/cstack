@@ -38,7 +38,7 @@ cstack fix "Orders over 100 should get 10% off" --worker claude
 `fix` drafts small probe checks and proves at least one fails today. It shows you the expected
 behavior (input, expected, today) to approve, then fixes against exactly those checks. If the
 first attempt fails, optional alternates try again in parallel, even across vendors, and the
-smallest change that passes every check wins.
+controller chooses among passing changes without penalising new test files.
 
 **Try it without a model:** `npm run demo` shows an agent claiming a wrong fix, then rewriting the
 checks, and cStack refusing both. It takes about seven seconds.

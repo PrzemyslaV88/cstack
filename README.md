@@ -30,8 +30,8 @@ Coding agents say "done" when the build is green, when they think they are finis
 ## What you can do with it
 
 - **Gate any agent's work:** `cstack verify` checks a change already in your working copy, made by Claude Code, Codex, Cursor, pstack or a person. No model is called. Re-check right before commit or merge with `verify --check`. [Verify a change →](docs/VERIFY.md)
-- **Fix a bug in one command:** `cstack fix "GOAL"` drafts small probe checks, proves they fail on today's code, shows you the expected behavior to approve, then fixes against exactly those checks with a Claude Code or Codex worker.
-- **Try several fixes when one fails:** optional alternates run in parallel, even across vendors, and the smallest change that passes every check wins. Evidence decides, not another model.
+- **Fix a bug in one command:** `cstack fix "GOAL"` drafts small probe checks, checks for a reproduced failure and a distinct working case, shows you the expected behavior to approve, then fixes against exactly those checks with a Claude Code or Codex worker.
+- **Try several fixes when one fails:** optional alternates run in parallel, even across vendors, and all required automated checks must pass. The path tie-break ignores newly added test files and keeps existing-test and configuration edits in scope.
 - **Understand a project first:** dependency maps, stack inventories and change impact without a model.
 
 ## Quick start

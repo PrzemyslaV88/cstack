@@ -75,3 +75,15 @@ test('ALT-05: an adopted alternate still faces protected-change review', async t
   assert.equal(run.alternates_summary.selected.changed_paths.includes('tests/add.test.mjs'), true);
   assert.equal(run.status, 'NEEDS_MANUAL_VERIFICATION'); assert.match(run.reason, /Review protected/);
 });
+
+test('ALT-06: adding a regression test neither penalises nor promotes the same fix', async t => {
+  const guarded = { 'calc.mjs': right, 'tests/negative.test.mjs': "import test from 'node:test';import assert from 'node:assert/strict';import {add} from '../calc.mjs';test('negative',()=>assert.equal(add(-5,3),-2));\n" };
+  for(const [a,b] of [[guarded,{'calc.mjs':right}],[{'calc.mjs':right},guarded]]){
+    const f=await fixture(t);
+    const run=await beginRun({...f,contract:withAlternates()});
+    await processRun(run,{home:f.home,worker:scripted({main1:{write:{'calc.mjs':wrong}},alt1:{write:a},alt2:{write:b}})});
+    assert.equal(run.status,'VERIFIED',run.reason);
+    assert.equal(run.alternates_summary.selected.worker,'codex','contract order breaks equal implementation ties');
+    assert.deepEqual(run.changed_paths.sort(),Object.keys(a).sort());
+  }
+});

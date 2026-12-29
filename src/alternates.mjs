@@ -4,7 +4,7 @@
 // that start from the run's initial snapshot, in separate worktrees, in parallel, optionally
 // on different workers (Claude Code, Codex). Each is sealed and checked by the independent
 // verifier in the sandbox. Selection uses evidence only: every required automated check must
-// pass, then the smallest change wins. The winner is copied into the run's worktree and then
+// pass. New test files do not affect the path tie-break. The winner is copied into the run's worktree and then
 // goes through every normal gate (seal, verify, protected changes, additive tests, probe
 // requirement); losing worktrees are removed. No model judges another model's work.
 import { readdir, rm, cp } from 'node:fs/promises';
@@ -15,6 +15,7 @@ import { verify } from './verification.mjs';
 import { workerFor } from './workers.mjs';
 import { classifyUsage } from './usage.mjs';
 import { redact } from './util.mjs';
+import { testPath, configPath } from './file-policy.mjs';
 
 // Replace a worktree's content (never its .git link) with another tree's content, links included.
 export async function replaceTree(destination, source) {
@@ -76,8 +77,12 @@ export async function runAlternates(run, { task, home, runner, worker, signal, r
     }
   }
   await Promise.all(candidates.map(one));
-  // Evidence decides: every required check passes; then the smallest change; then the earliest.
-  const passing = candidates.filter(c => c.complete && c.changed?.length).sort((a, b) => a.changed.length - b.changed.length || a.attempt.alternate - b.attempt.alternate);
+  // Keep every path for delivery and review. Only the tie-break ignores new
+  // tests. A tests-only addition cannot win by having zero counted paths.
+  const existing = new Set(run.initial_snapshot.entries.map(e => e.path));
+  const counted = p => existing.has(p) || !testPath(p) || configPath(p) || run.oracle_paths.includes(p);
+  const passing = candidates.filter(c => c.complete && c.changed?.some(counted))
+    .sort((a, b) => a.changed.filter(counted).length - b.changed.filter(counted).length || a.attempt.alternate - b.attempt.alternate);
   const winner = passing[0] || null;
   if (winner) { await replaceTree(run.worktree, winner.worktree); winner.attempt.decision = 'ALTERNATE_SELECTED'; }
   for (const c of candidates) if (c.worktree) { await git(run.repo, 'worktree', 'remove', '--force', c.worktree).catch(() => {}); await rm(c.worktree, { recursive: true, force: true }); }

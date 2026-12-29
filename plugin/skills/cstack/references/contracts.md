@@ -4,6 +4,19 @@ Write the contract in a private directory outside the target Git repository. The
 controller freezes it before starting. Supply expected behavior from the user's
 requirements or a trusted public specification, not from the worker's proposed fix.
 
+For an automatic repair draft, use a required case that exposes the failure
+and another required input that works on the base and must keep working.
+Pick the boundary the fix could cross. A request to search private history
+and a refusal can mention the same search words. Check the decision in both
+cases, including an indirect refusal. Reusing a command and input under a
+different case ID gives no extra evidence. Explicit user checks remain under
+the supplied contract.
+
+For a follow-up, carry the accepted cases forward. Include the interaction
+most likely to break. When a rule is applied twice, test both paths. When
+a requirement is superseded, record exactly which case changed and why
+before freezing the next contract.
+
 A complete example for a repository exposing `add` from `calc.mjs` is:
 
 ```json
@@ -23,7 +36,8 @@ A complete example for a repository exposing `add` from `calc.mjs` is:
     "argv": ["node", "--input-type=module", "-e", "import {readFileSync} from 'node:fs';import {add} from './calc.mjs';console.log(JSON.stringify(add(...JSON.parse(readFileSync(0,'utf8')))))"],
     "cases": [
       { "stdin": "[9,4]", "expect_json": 13 },
-      { "stdin": "[-2,3]", "expect_json": 1 }
+      { "stdin": "[-2,3]", "expect_json": 1 },
+      { "id": "preserve-zero", "stdin": "[8,0]", "expect_json": 8 }
     ]
   }]
 }
