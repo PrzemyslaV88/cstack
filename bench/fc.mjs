@@ -125,17 +125,22 @@ async function judge(task, tree, dir, home, expected) {
   const { repo, base } = await prepareRepo(task, join(dir, 'assessment'));
   const entries = await manifest(tree), digest = hash(json(entries));
   requireThat(!expected || digest === expected, 'Native snapshot drift', 'STALE');
+  const unchanged = importIdentity(entries) === importIdentity(await manifest(repo));
   await replaceTree(repo, tree);
   requireThat(hash(json(await manifest(repo))) === digest, 'Copy drift', 'STALE');
-  const v = await verifyChange({ repo, checks: join(repo, task.checks), base, home });
+  const v = await verifyChange({ repo, checks: join(repo, task.checks), base, home, assessImport: !unchanged });
   const gate = gateOutcome(v);
   const record = { gate, gate_detail: { id: v.id, status: v.status, source: 'verify', base }, candidate_digest: digest };
   const { snapshot, contract, baseline, results } = await loadRun(v.id, home);
   record.gate_detail.checks = v.checks;
+  record.gate_detail.public_met_on_entry = v.baseline_reproduced === false;
   const timeout = proof => proof?.status === 'ERROR' && proof.details?.some(x => x.exit_code === 124);
   if ([...Object.values(baseline || {}), ...Object.values(results || {})].some(timeout))
     record.gate_detail.timeout = true;
-  if (!v.imported || !snapshot || importIdentity(snapshot.entries) !== importIdentity(entries))
+  // An unchanged passing base already has a sealed snapshot. It can receive
+  // hidden observations but must never count as a newly verified change.
+  const unchangedBase = unchanged && gate === 'already_satisfied' && !v.changed_paths.length;
+  if ((!v.imported && !unchangedBase) || !snapshot || importIdentity(snapshot.entries) !== importIdentity(entries))
     return { ...record, gate: 'error', error: 'NO_MATCHING_SNAPSHOT' };
   const intact = async () => hash(json(await manifest(snapshot.path, contract))) === snapshot.artifact_digest;
   requireThat(await intact(), 'Drift before hidden grading', 'STALE');

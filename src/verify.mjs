@@ -62,7 +62,7 @@ export function verifyContract(spec, { goal, dependencies }) {
     context: spec.context || { policy: 'none' }, runner: { backend: 'host', dependencies } };
 }
 
-export async function verifyChange({ repo = '.', checks, base = 'HEAD', dependencies, goal, home = dataHome(), signal, onEvent } = {}) {
+export async function verifyChange({ repo = '.', checks, base = 'HEAD', dependencies, goal, home = dataHome(), signal, onEvent, assessImport = false } = {}) {
   const root = await realpath(resolve(repo));
   requireThat(typeof base === 'string' && /^[^-\s][^\s]{0,255}$/.test(base), 'Invalid base revision', 'INVALID');
   let resolvedBase;
@@ -82,7 +82,7 @@ export async function verifyChange({ repo = '.', checks, base = 'HEAD', dependen
     imported = { inventory_digest: origin.inventory_digest, head: origin.head, files: origin.entries.length, at: new Date().toISOString() };
     return { code: 0, accounting_source: 'import', usage: [{ input_tokens: 0, output_tokens: 0 }], diagnostic: 'Imported the working copy; no model was invoked' };
   };
-  await processRun(run, { home, worker: importer, signal, onEvent });
+  await processRun(run, { home, worker: importer, signal, onEvent, assessImport });
   const token = lockRun(run.id, home);
   try {
     const stored = await loadRun(run.id, home);

@@ -11,11 +11,17 @@ Each trial records four separate observations.
 
 The worker claim never grants approval. The controller checks file contents and execution bits across Git import, then verifies the sealed artifact digest before and after private evaluation. A mismatched or missing snapshot cannot earn credit. Object keys may be reordered in JSON. Array order, value types and literal text remain significant.
 
+## When the public example passes on entry
+
+For a FIX, the benchmark records this condition in gate_detail.public_met_on_entry. If the submission is unchanged, the sealed baseline supplies the hidden observations. The gate remains already_satisfied and the benchmark awards no new implementation credit. If the submission differs, the local importer still checks the actual files against all original requirements. A changed submission can regress. Protected checks, tests-only changes and missing implementation remain subject to normal controls. The ordinary verify CLI continues to stop on an already satisfied fix.
+
+A multi-stage study can count a requirement satisfied on entry only after checking the full contract, retained behaviour and the exact unchanged files. Keep technical grades separate from an operator's decision about scope, review and cost.
+
 ## Local validation without model calls
 
 Run from the cStack root in a supported OS sandbox with Node and Python 3.
 
-    node --test --test-concurrency=1 test/fc.test.mjs test/fc-v2.test.mjs
+    node --test --test-concurrency=1 test/fc.test.mjs test/fc-v2.test.mjs test/fc-entry.test.mjs
     node scripts/check.mjs
 
 The six fixtures have public criteria in repo/.cstack/checks.json. Only repo/ belongs in the worker environment. Keep hidden.json, solution/ and result directories inaccessible to workers. Never grant an untrusted worker access to the controller checkout. External commands use the operator’s own worker isolation. The verification sandbox protects check execution only.

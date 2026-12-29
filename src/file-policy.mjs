@@ -1,7 +1,7 @@
 import { posix } from 'node:path';
 import { requireThat } from './util.mjs';
 
-export const testPath = p => /(^|\/)(__tests__|tests?|testing|specs?|fixtures|testdata|test_data)(\/|$)|(^|\/)test_[^/]+\.py$|_test\.(py|go|rb)$|\.(test|spec)\.[^.]+$/i.test(p);
+export const testPath = p => /(^|\/)(__tests__|tests?|testing|specs?|fixtures|testdata|test_data)(\/|$)|(^|\/)test_[^/]+\.py$|(^|\/)test-[^/]+\.mjs$|_test\.(py|go|rb)$|\.(test|spec)\.[^.]+$/i.test(p);
 export const configPath = p => /(^|\/)(\.github|\.codex|\.cstack)(\/|$)|(^|\/)(package(-lock)?\.json|AGENTS\.md|conftest\.py|pytest\.ini|tox\.ini|.*\.config\.[^.]+)$/.test(p);
 export const credentialPath = p => /(^|\/)(\.env(?:\.(?!example$|sample$)[^/]*)?|auth\.json|\.npmrc|id_rsa|id_ed25519)$|\.(pem|key|p12)$/i.test(p);
 

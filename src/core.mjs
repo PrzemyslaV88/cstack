@@ -176,7 +176,7 @@ export function promptFor(run, task, context) {
 }
 
 // Without an explicit `worker` (tests, verify's importer) the contract's worker runs after its preflight.
-export async function processRun(input, { home = dataHome(), worker, signal, afterAttempt, onEvent } = {}) {
+export async function processRun(input, { home = dataHome(), worker, signal, afterAttempt, onEvent, assessImport = false } = {}) {
   const token = lockRun(input.id, home);
   let run, lastCharge = Date.now();
   function persist(kind, payload = {}) {
@@ -235,9 +235,13 @@ export async function processRun(input, { home = dataHome(), worker, signal, aft
       if (signal?.aborted) { stop('BLOCKED', 'Cancelled by user; work and consumed attempts preserved'); break; }
       if (remaining() <= 0) { stop('BUDGET_EXHAUSTED', 'Active-runtime ceiling reached'); break; }
       const decision = deliveryDecision(run);
-      if (decision) { stop(...decision); break; }
+      // Offline benchmarks must observe a submitted change even when a public
+      // example already passes. This path requires the local verify importer.
+      const pendingImport = assessImport && run.verify && typeof worker === 'function' &&
+        !run.attempts.length && decision?.[0] === 'ALREADY_SATISFIED';
+      if (decision && !pendingImport) { stop(...decision); break; }
       // A refactor's preservation checks already pass, so no task has unmet outcomes before its first attempt.
-      const task = taskReady(run) || (run.contract.type === 'REFACTOR' && !run.attempts.length ? run.contract.tasks[0] : null);
+      const task = taskReady(run) || (pendingImport || (run.contract.type === 'REFACTOR' && !run.attempts.length) ? run.contract.tasks[0] : null);
       if (!task) { stop('BLOCKED', 'No dependency-ready task has unmet outcomes'); break; }
       if (run.contract.criteria.filter(c => c.required && task.criteria.includes(c.id)).every(c => c.kind === 'manual') && run.attempts.some(a => a.task_id === task.id)) {
         stop('NEEDS_MANUAL_VERIFICATION', 'Required manual acceptance is pending'); break;

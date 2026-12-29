@@ -58,7 +58,7 @@ export async function verify(run, snapshot, runner, { home, signal, deadline = I
         const result = await execute(c.argv, item.stdin), observed = assertProbe(result, item);
         outputs.push(`Case ${item.id}\n${result.stdout}\n---stderr---\n${result.stderr}`);
         details.push({ id: item.id, ...observed, exit_code: result.code }); pass &&= observed.pass;
-        error ||= result.code === 127 || Boolean(result.timedOut || result.aborted || result.truncated);
+        error ||= [126, 127].includes(result.code) || Boolean(result.timedOut || result.aborted || result.truncated);
         if (error) break;
       }
     } else if(c.kind==='test-suite'){
