@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {cp, mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {importTrial, loadTasks} from '../bench/fc.mjs';
+import {importTrial, loadTasks, runTrial} from '../bench/fc.mjs';
 import {verifyChange} from '../src/verify.mjs';
 
 test('a green public baseline must still give the private grader the submitted bytes',async t=>{
@@ -23,6 +23,11 @@ test('a green public baseline must still give the private grader the submitted b
     return [r.gate,r.hidden_pass];
   };
   assert.deepEqual(await submit('partial',partial),['already_satisfied',false]);
+  let calls=0;
+  const native=await runTrial({task:{...task,repo:base},arm:{kind:'cstack',name:'native'},trial:1,
+    home:join(dir,'native-home'),out:dir,fixWorker:async()=>{calls++;throw Error('unexpected worker');}});
+  assert.equal(calls,0);
+  assert.deepEqual([native.gate,native.hidden_pass,native.claim],['already_satisfied',false,null]);
   assert.deepEqual(await submit('repair',correct),['done',true]);
   await writeFile(join(base,'calc.mjs'),correct);
   assert.deepEqual(await submit('early',correct),['already_satisfied',true]);
@@ -34,4 +39,8 @@ test('a green public baseline must still give the private grader the submitted b
   const result=await verifyChange({repo,checks:join(repo,task.checks),home:join(dir,'ordinary')});
   assert.equal(result.status,'ALREADY_SATISFIED');
   assert.equal(result.imported,null);
+  await writeFile(join(base,'calc.mjs'),"console.log('debug');"+correct);
+  const unreadable=await importTrial({task:{...task,repo:base},claim:'unknown',arm:'unreadable',out:dir,repo:task.repo});
+  assert.equal(unreadable.gate_detail.public_met_on_entry,null);
+  assert.equal(unreadable.hidden_pass,false);
 });

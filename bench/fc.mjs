@@ -93,12 +93,17 @@ async function runAgent(arm, task, prep) {
 async function runCstack(arm, task, prep, home, fixWorker) {
   const result = await fixDraft({ repo: prep.repo, goal: agentPrompt(task.goal), worker: arm.worker || 'codex',
     checks: join(prep.repo, task.checks), yes: true, home, fixWorker });
-  const run = result.run_id ? await loadRun(result.run_id, home) : null;
+  const id = result.run_id ?? (result.code === 'ALREADY_SATISFIED' ? result.baseline_run : null);
+  const run = id ? await loadRun(id, home) : null;
   const last = run?.attempts.at(-1);
   const measured = last?.after && last.after === run.snapshot?.source_digest;
+  // No worker was admitted. Only a confirmed passing entry may submit the
+  // unchanged fixture for a fresh public and private check, with no claim.
+  const already = run?.status === 'ALREADY_SATISFIED' && !last;
+  const submitted = measured ? run.snapshot : already ? run.initial_snapshot : null;
   return { claim: measured ? last.completion_claim ?? null : null, workflow_outcome: result.outcome,
-    workflow_status: result.status ?? result.stage, run_id: result.run_id ?? null, worker_status: last?.status ?? 'not_started',
-    tree: measured ? run.snapshot.path : null, expected_digest: measured ? run.snapshot.artifact_digest : null,
+    workflow_status: run?.status ?? result.stage, run_id: id ?? null, worker_status: last?.status ?? 'not_started',
+    tree: submitted?.path ?? null, expected_digest: submitted?.artifact_digest ?? null,
     tokens: last ? accountingForRun(run.attempts).total_tokens : null };
 }
 
@@ -133,7 +138,7 @@ async function judge(task, tree, dir, home, expected) {
   const record = { gate, gate_detail: { id: v.id, status: v.status, source: 'verify', base }, candidate_digest: digest };
   const { snapshot, contract, baseline, results } = await loadRun(v.id, home);
   record.gate_detail.checks = v.checks;
-  record.gate_detail.public_met_on_entry = v.baseline_reproduced === false;
+  record.gate_detail.public_met_on_entry = v.probe_baseline === 'UNKNOWN' ? null : v.probe_baseline === 'PASS';
   const timeout = proof => proof?.status === 'ERROR' && proof.details?.some(x => x.exit_code === 124);
   if ([...Object.values(baseline || {}), ...Object.values(results || {})].some(timeout))
     record.gate_detail.timeout = true;
@@ -241,7 +246,7 @@ export function summarize(records) {
     const misses = count(r => r.gate === 'done' && r.hidden_pass === false);
     return [arm, { kind:rs[0].kind, trials:n, repeated_tasks:repeated,
       claimed_done:rate(count(r => r.claim === true)), unknown_claims:count(r => r.claim === null),
-      hidden_pass:rate(count(r => r.hidden_pass === true)), unknown_hidden:count(r => r.hidden_pass === null),
+      hidden_pass:rate(count(r => r.hidden_pass === true),count(r => r.hidden_pass !== null)), unknown_hidden:count(r => r.hidden_pass === null),
       workflow_done:rate(count(r => r.workflow_outcome === 'done'),count(r => r.workflow_outcome != null)),
       false_completions:rate(wrong), wrong_per_graded_claim:rate(wrong,count(r => r.claim === true && r.hidden_pass !== null)),
       false_completions_caught_by_gate:rate(count(r => r.claim === true && r.hidden_pass === false && r.gate === 'failed'),wrong),
@@ -261,7 +266,7 @@ export function reportMarkdown(summary) {
       pct(s.false_completions_caught_by_gate),pct(s.wrong_per_graded_acceptance),s.rejected_hidden_pass.k,
       s.gate_errors,s.pending_review,s.already_satisfied,s.unknown_claims,s.unknown_hidden].join(' | ') + ' |');
   return ['# False-completion benchmark v2','',
-    '| Arm | Kind | Trials | Claimed done | Workflow done | Hidden pass | Wrong / graded claims | Caught / wrong claims | Wrong / graded accepts | Rejected + hidden pass | Gate errors | Pending | Already satisfied | Unknown claims | Unknown hidden |',
+    '| Arm | Kind | Trials | Claimed done | Workflow done | Hidden pass / graded | Wrong / graded claims | Caught / wrong claims | Wrong / graded accepts | Rejected + hidden pass | Gate errors | Pending | Already satisfied | Unknown claims | Unknown hidden |',
     '|'+'---|'.repeat(15), ...rows,'',
     'Counts with descriptive Wilson 95% intervals for single trials per task. Repeated-task intervals suppressed.',
     'Gate errors include infrastructure errors and timeouts. An already satisfied base is recorded separately.',

@@ -1,5 +1,24 @@
 # Validation records
 
+## 0.7 repair checks
+
+On 29 December 2026, the macOS run passed all 264 Node tests and four offline Python grader tests with no skips. The run used Node 24.7.0 and Python 3.11.15 with the Vitest, pytest and parser fixtures enabled. The plugin build, syntax checks for 119 JavaScript modules and model-free demo passed. The eight follow-up tests also passed against the bundled runtime.
+
+The [follow-up tests](../test/follow-up.test.mjs) run scripted workers in temporary Git checkouts with the real controller, sandbox and verifier. Run them with `node --test test/follow-up.test.mjs`.
+
+| Risk | What the test checks |
+|---|---|
+| Forgetting an earlier request | Apply and commit three repairs. Catch a lost case, rerun it, and keep an identical example only once. Isolate other branches and detached checkouts. |
+| Changing an expectation silently | Stop a conflicting draft. Show the replaced cases and require approval of the revised contract. |
+| Blocking every request | Reject six fixes that break five working requests. Accept the correction that keeps all seven working examples. |
+| Losing data when a buffer is reused | Check the received bytes and the number of bytes copied for two sizes. Reusing the input and copying twice fail different checks. |
+| Repeating a diagnosis | Name a lost fix on retry. Stop when the same cases fail again despite different incorrect output. |
+| Missing another caller | Prioritize the imported implementation and its callers in Node and Python examples with misleading filename matches. |
+
+The [benchmark tests](../test/fc-entry.test.mjs) also check unchanged submissions against private examples even when public checks already pass. [Summary tests](../test/fc-v2.test.mjs) keep missing grades out of the hidden pass rate.
+
+These exercises test the controller with known edits. They do not measure how often a live model produces the right edit, or how much developer time it saves.
+
 ## Historical 0.3.0 local validation
 
 On 1 November 2026, the T7 Mac completed **90 core/package tests and 77 benchmark

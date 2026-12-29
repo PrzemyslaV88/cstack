@@ -16,7 +16,8 @@ the repository is used as given. Never edit the checks to obtain a pass.
 
 Keep the earlier accepted examples in the checks file for a follow-up.
 Compare the new rule with a nearby case that should behave differently. Inspect
-`probe_changes` in the JSON result. A group may still fail while individual cases
+`case_counts` and `probe_changes` in the JSON result. Use `probe_baseline` to
+distinguish a passing base from missing evidence. A group may still fail while individual cases
 move in opposite directions. A `REGRESSION` lost a previously passing case.
 `STILL_FAILING` never passed on the base. Resolve any `UNMEASURED` observation
 before drawing conclusions about that case. Check the overall outcome separately.

@@ -12,7 +12,10 @@ cases, including an indirect refusal. Reusing a command and input under a
 different case ID gives no extra evidence. Explicit user checks remain under
 the supplied contract.
 
-For a follow-up, carry the accepted cases forward. Include the interaction
+Automatic drafts rerun the required probes from the latest verified and
+applied fix on this branch in this checkout. An explicit checks file replaces
+that set. Review `check_history.superseded` before approving the replacement.
+For plans and verification, carry accepted cases forward yourself. Include the interaction
 most likely to break. When a rule is applied twice, test both paths. When
 a requirement is superseded, record exactly which case changed and why
 before freezing the next contract.

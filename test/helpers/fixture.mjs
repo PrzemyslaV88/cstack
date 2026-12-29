@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, rm, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { git } from '../../src/snapshot.mjs';
@@ -9,7 +9,7 @@ export const probe = { id: 'AC1', text: 'Addition returns the correct observable
 export const contract = (extra = {}) => ({ type: 'FIX', goal: 'Repair incorrect calculator addition', policy: 'lean', attempt_limit: 2,
   runner: { backend }, criteria: [probe], ...extra });
 export async function fixture(t, files = {}) {
-  const root = await mkdtemp(join(tmpdir(), 'cstack-v2-test-')), repo = join(root, 'repo'), home = join(root, 'state'); await mkdir(repo);
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'cstack-v2-test-'))), repo = join(root, 'repo'), home = join(root, 'state'); await mkdir(repo);
   await git(repo, 'init', '-q'); await git(repo, 'config', 'user.name', 'cStack Test'); await git(repo, 'config', 'user.email', 'test@example.invalid');
   for (const [p, content] of Object.entries({ 'calc.mjs': 'export const add=(a,b)=>a-b;\n', 'check.mjs': "import test from 'node:test';import assert from 'node:assert/strict';import {add} from './calc.mjs';test('add',()=>assert.equal(add(4,2),6));\n", ...files })) {
     await mkdir(dirname(join(repo, p)), { recursive: true }); await writeFile(join(repo, p), content);

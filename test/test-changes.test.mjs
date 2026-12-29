@@ -70,7 +70,7 @@ test('TESTCHANGE-02: the isolated static classifier separates additive tests fro
   t.after(() => rm(cwd, { recursive: true, force: true }));
   const request = { files: [...cases.map(([, source]) => ({ path: 'tests/test_calc.py', baseline: Buffer.from(base).toString('base64'), candidate: Buffer.from(source).toString('base64') })),
     { path: 'tests/test_new.py', baseline: null, candidate: Buffer.from('def test_a():\n    pass\nclass TestB:\n    def test_c(self):\n        pass\n').toString('base64') }] };
-  const out = await r.execute(['python', '-I', '/runner/test-changes.py'], { cwd, input: JSON.stringify(request), timeoutMs: 30000 });
+  const out = await r.execute(['python', '-I', r.runnerPath('test-changes.py')], { cwd, input: JSON.stringify(request), timeoutMs: 30000 });
   assert.equal(out.code, 0, out.stderr);
   const report = JSON.parse(out.stdout);
   for (const [i, [name, , status, tests]] of cases.entries()) {

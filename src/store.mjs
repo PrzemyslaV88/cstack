@@ -95,6 +95,23 @@ export async function exportState(run, home = dataHome()) {
   } finally { db.close(); }
 }
 
+// The accepted requirements follow delivery, never an abandoned experiment,
+// verification import or another checkout. Reuse the contract, never its grades.
+export async function lastAppliedFix(repo, ref, home = dataHome()) {
+  if (!ref.startsWith('refs/heads/') || !existsSync(join(home, 'state-v2.db'))) return null;
+  const db = new DatabaseSync(join(home, 'state-v2.db'), { readOnly: true });
+  let row;
+  try {
+    row = db.prepare(`SELECT id FROM runs
+      WHERE json_extract(state,'$.repo') = ? AND json_extract(state,'$.origin.ref') = ?
+        AND json_extract(state,'$.fix_id') IS NOT NULL
+        AND json_extract(state,'$.delivery.status') = 'APPLIED'
+        AND json_extract(state,'$.status') = 'VERIFIED'
+      ORDER BY json_extract(state,'$.applied_at') DESC, rowid DESC LIMIT 1`).get(repo, ref);
+  } finally { db.close(); }
+  return row ? loadRun(row.id, home) : null;
+}
+
 export function listRuns({home=dataHome(),repo=null,limit=20}={}){
  requireThat(Number.isSafeInteger(limit)&&limit>=1&&limit<=100,'Run limit must be 1..100');const file=join(home,'state-v2.db');if(!existsSync(file))return [];if(repo)repo=realpathSync(repo);
  const db=new DatabaseSync(file,{readOnly:true});try{return db.prepare('SELECT state FROM runs').all().map(row=>JSON.parse(row.state)).filter(run=>!repo||run.repo===repo).sort((a,b)=>b.created.localeCompare(a.created)||b.id.localeCompare(a.id)).slice(0,limit).map(run=>({id:run.id,created:run.created,repo:run.repo,goal:run.contract.goal,status:run.status,active:run.active,attempts:run.attempts.length,delivery:run.delivery?.status||'NOT_APPLIED'}));}finally{db.close();}

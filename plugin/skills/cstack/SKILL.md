@@ -13,7 +13,11 @@ Fastest path for a new repair:
 - Run `node "$CSTACK" fix "GOAL" --repo "$REPO" --worker claude --format json` in
   Claude Code (`--worker codex` in Codex). It sets up the project, lets the worker
   draft probe checks only, and looks for both a failing input and a distinct passing input to preserve.
-- Show the user the returned `cases` as a short table: input, expected, today. Ask
+- Read `check_history` when present. Automatic drafts include required probes from
+  the last applied fix on this local branch. With `--checks`, supply all current
+  expectations and identify any superseded cases and the reason for the change.
+- Show the user the returned `cases` as a short table with input, expected output
+  and current result. Ask
   whether those expectations are right. Only after the user agrees, run
   `node "$CSTACK" fix --approve FIX_ID --format json`. Never approve on their behalf
   and never use `--yes` unless the user asked to skip the review.
@@ -21,7 +25,8 @@ Fastest path for a new repair:
   duplicates an input or misses a working case, use the existing requirements
   to supply a distinguishing example in the next draft. Keep the original
   failure. Ask for clarification only if the expected behaviour is unclear.
-- Before a retry, distinguish a broken earlier case from a request still unmet.
+- Read the report and `case_counts`. Identify any case lost since the previous
+  attempt and the assumption that failed. State what remains untested.
   Trace the same decision through its other callers. Preserve the passing side
   of the boundary and rerun both sides. If a copy or guard looks removable,
   test what happens when the caller reuses its input or events arrive late.
@@ -35,7 +40,7 @@ Step by step, for full control:
    from session context; ask only when the missing choice affects the outcome.
    Missing dependencies (`PROJECT_DEPENDENCY_MISSING`) are setup problems, not
    failed coding attempts: tell the user which install command to run. Never
-   install dependencies yourself or ask for Docker; cStack 0.6 has no images.
+   install dependencies yourself. cStack uses the host sandbox.
 2. Write an acceptance JSON file outside the project with concrete independent
    probe inputs and expected outputs. Pick the coding worker that matches the host
    you are running in: `plan --worker claude` inside Claude Code, `--worker codex`

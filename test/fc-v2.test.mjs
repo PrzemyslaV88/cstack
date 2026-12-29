@@ -60,6 +60,9 @@ test('independent denominators, no verifier-error credit, no legacy or duplicate
   assert.equal(a.rejected_hidden_pass.k,1);
   assert.equal(a.unknown_claims,1);
   assert.equal(a.unknown_hidden,1);
+  assert.equal(a.hidden_pass.n,4);
+  assert.equal(summarize([row(1,true,'done',true),row(2,true,'error',null)]).arm.hidden_pass.rate,1);
+  assert.equal(summarize([row(1,null,'error',null)]).arm.hidden_pass.rate,null);
   assert.equal(a.gate_errors,1);
   assert.equal(a.pending_review,1);
   assert.equal(a.total_tokens,null);

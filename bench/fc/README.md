@@ -15,6 +15,8 @@ The worker claim never grants approval. The controller checks file contents and 
 
 For a FIX, the benchmark records this condition in gate_detail.public_met_on_entry. If the submission is unchanged, the sealed baseline supplies the hidden observations. The gate remains already_satisfied and the benchmark awards no new implementation credit. If the submission differs, the local importer still checks the actual files against all original requirements. A changed submission can regress. Protected checks, tests-only changes and missing implementation remain subject to normal controls. The ordinary verify CLI continues to stop on an already satisfied fix.
 
+For both native and imported trials, a passing entry can be privately graded without a worker claim. The native trial uses the sealed starting snapshot when no worker ran. An unknown probe baseline gives `public_met_on_entry: null`. Hidden pass rates divide passing grades by all known hidden grades. The report counts unknown grades separately.
+
 A multi-stage study can count a requirement satisfied on entry only after checking the full contract, retained behaviour and the exact unchanged files. Keep technical grades separate from an operator's decision about scope, review and cost.
 
 ## Local validation without model calls

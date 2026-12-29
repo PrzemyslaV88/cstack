@@ -1,21 +1,45 @@
-import {posix} from 'node:path';import {repository} from './repository.mjs';import {dependencyGraph,focusedCodeMap} from './code-map.mjs';import {tokens,importsOf} from './imports.mjs';import {testPath} from './file-policy.mjs';import {compareText,digestOf} from './util.mjs';
+import {posix} from 'node:path';import {repository} from './repository.mjs';import {dependencyGraph,focusedCodeMap} from './code-map.mjs';import {tokens,importsOf,importResolver} from './imports.mjs';import {testPath} from './file-policy.mjs';import {compareText,digestOf} from './util.mjs';
 const stops=new Set('the and for with this that from fix bug error test'.split(' '));
 export const goalTerms=goal=>[...new Set((goal.toLowerCase().match(/[a-z_][a-z0-9_]{2,}/g)||[]).filter(x=>!stops.has(x)))];
 export function utf8Lines(text,limit){let result='';for(const line of text.split('\n')){if(Buffer.byteLength(result+line+'\n')>limit)break;result+=line+'\n';}return result;}
 function failingTests(results){const paths=[];for(const proof of Object.values(results||{}))for(const detail of proof.details||[])for(const c of detail.cases||[]){if(c.outcome==='passed')continue;try{const id=JSON.parse(c.id);if(Array.isArray(id)&&typeof id[0]==='string')paths.push(id[0]);}catch{paths.push(c.id.split('::')[0]);}}return [...new Set(paths)];}
+// Use the existing import map to find the implementation and its callers even
+// when a behaviour description has no words in common with their filenames.
+async function failingProbeFiles(reader, criteria, results) {
+ const files=new Set();
+ let resolve;
+ for(const c of criteria || []){
+  if(!c.required || c.kind!=='probe' || results[c.id]?.status!=='FAIL')continue;
+  const [exe,...args]=c.argv, python=/^python(3(\.\d+)?)?$/.test(posix.basename(exe));
+  if(!python && posix.basename(exe)!=='node')continue;
+  const index=args.findIndex(a=>python?a==='-c':a==='-e'||a==='--eval');
+  if(index<0){
+   const script=args.find(a=>!a.startsWith('-'))?.replace(/^\.\//,'');
+   if(reader.known.has(script))files.add(script);
+   continue;
+  }
+  const code=args[index+1], path=python?'probe.py':'probe.mjs';
+  if(!code || code.length>16000)continue;
+  resolve ||= await importResolver(reader);
+  for(const decl of importsOf(code,path))for(const target of resolve(path,decl).targets)files.add(target);
+ }
+ return [...files].slice(0,12);
+}
 export async function buildContext(repo,contract,{results={},previous=null,thread=null,maxGraphFiles=2000,conventions=[]}={}){
  const settings=contract.context||{policy:'filename-v1',files:[],frames:[],symbols:[]};
  // Ablation: send no controller-selected excerpts; the worker explores the repository itself.
  if(settings.policy==='none')return {policy:'none',files:[],edges:[],text:'',manifest:[],bytes:0,digest:digestOf([]),coverage:{partial:false},omitted_explicit:[]};
  if(settings.policy==='filename-v1')return {...await focusedCodeMap(repo,contract.goal,{maxFiles:12,maxBytes:40000}),policy:'filename-v1',text:'',manifest:[],bytes:0,digest:digestOf([])};
  const reader=await repository(repo,{maxBytes:20000000}),explicit=settings.files.filter(p=>reader.known.has(p)),frames=settings.frames.filter(f=>reader.known.has(f.path)),failures=failingTests(results).filter(p=>reader.known.has(p));
- const priority=[...new Set([...explicit,...frames.map(f=>f.path),...failures])];
+ const probes=await failingProbeFiles(reader,contract.criteria,results);
+ const priority=[...new Set([...explicit,...frames.map(f=>f.path),...failures,...probes])];
  // Read high-priority inputs before the graph consumes the shared read budget.
  for(const p of priority)await reader.read(p);
  const graph=await dependencyGraph(reader,{maxFiles:maxGraphFiles,goal:contract.goal,priority}),terms=goalTerms(contract.goal),rows=[];
  for(const f of reader.files){const data=await reader.read(f.path);if(!data)continue;const lex=tokens(data.source,/\.pyi?$/.test(f.path)),symbolHits=lex.filter(t=>t.kind==='word'&&settings.symbols.includes(t.value));
   const reasons=[],add=(name,score)=>reasons.push({signal:name,score});
   if(conventions.some(c=>c.path===f.path&&c.sha256===data.sha256))add('selected-project-convention',250);
+  if(probes.includes(f.path))add('failing-probe-import',700);
   if(explicit.includes(f.path))add('explicit-file',1000);if(frames.some(x=>x.path===f.path))add('trace-frame',900);if(failures.includes(f.path))add('failing-test',800);if(symbolHits.length)add('exact-identifier',300);
   const basename=posix.basename(f.path).toLowerCase(),dirname=posix.dirname(f.path).toLowerCase();const baseTerms=terms.filter(t=>basename.includes(t)),pathTerms=terms.filter(t=>!baseTerms.includes(t)&&dirname.includes(t));
   if(baseTerms.length)add('goal-basename',10*Math.min(5,baseTerms.length));if(pathTerms.length)add('goal-path',3*Math.min(5,pathTerms.length));if(f.path.startsWith('src/')||contract.project_scope&&f.path.startsWith(contract.project_scope+'/'))add('application-source',1);
@@ -32,7 +56,7 @@ export async function buildContext(repo,contract,{results={},previous=null,threa
  rows.sort((a,b)=>b.score-a.score||compareText(a.path,b.path));const selected=[];
  const partial=graph.coverage.partial||reader.coverage().partial;const fallback=partial?await focusedCodeMap(repo,contract.goal,{maxFiles:12,maxBytes:40000}):null;
  const choose=(list,count)=>{for(const r of list){if(selected.length>=12||count<=0)break;if(!selected.includes(r)){selected.push(r);count--;}}};
- choose(rows.filter(r=>explicit.includes(r.path)||frames.some(x=>x.path===r.path)),12);
+ choose(rows.filter(r=>priority.includes(r.path)),12);
  if(fallback){choose(rows.filter(r=>r.reasons.some(x=>x.signal==='exact-identifier')),12);choose(fallback.files.map(p=>rows.find(r=>r.path===p)).filter(Boolean),12);}
  choose(rows.filter(r=>r.test&&r.score>0),Math.max(0,3-selected.filter(r=>r.test).length));choose(rows.filter(r=>!r.test),Math.max(0,8-selected.filter(r=>!r.test).length));choose(rows,12);selected.sort((a,b)=>b.score-a.score||compareText(a.path,b.path));
  const prior=previous?.thread===thread&&thread?new Map(previous.manifest.map(x=>[x.path,x.sha256])):new Map();const manifest=[],pieces=new Map();let bytes=0;

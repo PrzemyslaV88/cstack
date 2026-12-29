@@ -11,7 +11,7 @@ import { createRunner } from './sandbox.mjs';
 import { codexWorker, usageTotals } from './codex.mjs';
 import { workerFor } from './workers.mjs';
 import { runAlternates } from './alternates.mjs';
-import { verify, failurePacket, verifierIdentity } from './verification.mjs';
+import { verify, failurePacket, verifierIdentity, probeChanges, describeCases, retryChanges } from './verification.mjs';
 import { codeMap, updateTasks, taskReady } from './graph.mjs';
 import { testPath, configPath } from './file-policy.mjs';
 import {measurePhase} from './journey.mjs';
@@ -148,7 +148,8 @@ function deliveryDecision(run) {
 export function promptFor(run, task, context) {
   const previous = run.attempts.filter(a => a.task_id === task.id);
   const advice = run.contract.type === 'INVESTIGATE' ? '' :
-    'Trace every path that applies the same rule. Check one realistic interaction and a nearby case that must stay unchanged. Share genuinely identical decisions. Before removing a guard or copy, test the ordering or ownership it protects. On retry, explain what the failing case disproves and preserve earlier passes.';
+    'Find the first wrong decision and the assumption behind it. Trace other paths enforcing the same rule. Share identical decisions, keep distinct policies separate. Test the interaction and a nearby working case. Justify added complexity with a requirement or measurement. Before removing a copy or guard, test ownership, timing or permission as relevant.' +
+    (previous.length ? ' Revise your diagnosis using the failed example. Keep earlier fixes and name any untested assumption.' : '');
   if(run.contract.schema_version===3){
     const mandatory=[run.contract.type==='INVESTIGATE'?'Deliver the requested investigation.':'Deliver the requested behavior.',
       'One coding worker. No subagents, push, deployment, credential/controller access, test weakening or dependency installs.',
@@ -290,7 +291,12 @@ export async function processRun(input, { home = dataHome(), worker, signal, aft
       if (result.code !== 0) { stop('BLOCKED', `Worker execution failed (${result.code}): ${attempt.reason || 'no valid completion event'}`); break; }
       await examine(runner,true);
       attempt.after = run.snapshot.source_digest; attempt.proof = run.results;
-      attempt.failure_signature = hash(json(Object.entries(run.results).filter(([, p]) => p.status !== 'PASS').map(([id, p]) => [id, p.status, p.diagnostic])));
+      // Diagnostic text can change while the exact same examples still fail.
+      const cases = probeChanges(run);
+      attempt.failure_signature = hash(json(Object.entries(run.results).filter(([, p]) => p.status !== 'PASS').map(([id, p]) => {
+        const measured = cases.filter(c => c.criterion === id);
+        return [id, p.status, measured.length && measured.every(c => c.change !== 'UNMEASURED') ? measured : p.diagnostic];
+      })));
       attempt.passing = Object.values(run.results).filter(p => p.status === 'PASS').length;
       const verdict = deliveryDecision(run); attempt.decision = verdict?.[0] || 'REPAIR_READY'; attempt.reason = verdict?.[1] || 'Acceptance failed; targeted correction needed';
       persist('attempt_evaluated', { id: attempt.id, decision: attempt.decision });
@@ -361,6 +367,7 @@ export async function approveRun(id, { criterion, snapshot, note, home = dataHom
 }
 export async function writeReport(run, home = dataHome()) {
   const status = await effectiveStatus(run), totals = usageTotals(run.usage), review = reviewDetails(run);
+  const cases = probeChanges(run), retries = retryChanges(run);
   const lines = [`# cStack ${run.id}`, '', `Outcome: **${outcomeOf(status)}** (${status})`, `Goal: ${run.contract.goal}`, `Reason: ${run.reason || 'Not evaluated'}`,
     `Worktree: ${run.worktree}`, `Base: ${run.base}`, `Candidate: ${run.snapshot?.source_digest || 'not sealed'}`,
     `Contract: ${run.contract_hash}`, `Runner: ${run.contract.runner.backend} / ${run.runner_identity || 'not checked'}`,
@@ -370,6 +377,15 @@ export async function writeReport(run, home = dataHome()) {
     'Subscription allowance remaining: **unknown**. Token counters are not subscription allowance. A completed turn can overshoot the observed-token admission ceiling.',
     `Invocations without reported usage: ${run.attempts.filter(a => a.usage_unknown).length}`,
     `Usage accounting: ${JSON.stringify(accountingForRun(run.attempts))}`,
+    ...(run.check_history ? ['', '## Earlier requirements',
+      `Retained ${run.check_history.retained.length} cases from run ${run.check_history.from}.`,
+      ...(run.check_history.superseded.length ? ['Replaced by the approved checks — ' + run.check_history.superseded.join(', ')] : [])] : []),
+    ...(cases.length ? ['', '## Behaviour of the last checked snapshot',
+      'Compared with the original code, ' + describeCases(cases) + '.',
+      ...(retries.length ? ['Compared with the previous attempt, ' + describeCases(retries) + '.'] : []),
+      ...run.attempts.filter(a => !a.alternate && a.proof).map(a =>
+        `- ${a.task_id} attempt ${a.number} against the original code, ${describeCases(probeChanges(run, run.baseline, a.proof))}.`),
+      ...cases.map(c => `- ${c.criterion}/${c.id} — ${c.change}`)] : []),
     '', '## Checks and review',
     `Automated checks for the last sealed candidate: **${review.automated_checks}**`,
     `Checked snapshot: ${review.snapshot || 'not checked'}`,

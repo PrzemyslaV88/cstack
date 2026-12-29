@@ -6,9 +6,9 @@ const versions={plan:2,context:'evidence-v1',adapters:2,profile:2};
 const environmentDigest=env=>digestOf({runner_identity:env.runner_identity,versions:env.versions,adapters:2});
 // Only automatic repair drafts promise a bug example and a preservation case.
 // Count individual required examples, even when a whole probe is marked FAIL.
-function draftProblem(criteria,results) {
+function draftProblem(criteria,results,retainedIds) {
   const inputs=new Set();
-  let preserved=false;
+  let preserved=false, reproduced=false;
   for(const c of criteria.filter(c=>c.required && c.kind==='probe')){
     const observed=observedCases(results[c.id]);
     for(const item of c.cases){
@@ -16,12 +16,16 @@ function draftProblem(criteria,results) {
       if(inputs.has(input)) return 'DUPLICATE_DRAFT_INPUT';
       inputs.add(input);
       if(!observed.has(item.id)) return 'UNMEASURED_DRAFT';
+      // Inherited examples must run but cannot substitute for either new example.
+      if(retainedIds.includes(c.id)) continue;
       if(observed.get(item.id)) preserved=true;
+      else reproduced=true;
     }
   }
+  if(!reproduced) return 'FAILURE_NOT_REPRODUCED';
   return preserved?null:'MISSING_PRESERVATION';
 }
-export async function createJobPlan({repo,profilePath,acceptancePath,goal,output,trace,sourceMode='clean',worker,home=dataHome(),signal,automaticDraft=false}){
+export async function createJobPlan({repo,profilePath,acceptancePath,goal,output,trace,sourceMode='clean',worker,home=dataHome(),signal,automaticDraft=false,retainedIds=[]}){
  const planningStart=performance.now(),planningAt=new Date().toISOString();
  const reader=await repository(repo),profile=await readJson(profilePath),acceptance=await readJson(acceptancePath);
  exactKeys(acceptance,['criteria','model','reasoning','attempt_limit','budget','type','policy','implementation_paths','tasks','context','approved_test_fixtures','test_change_policy','worker','alternates'],'acceptance');requireThat(Array.isArray(acceptance.criteria)&&acceptance.criteria.length,'Acceptance criteria are required');
@@ -34,7 +38,7 @@ export async function createJobPlan({repo,profilePath,acceptancePath,goal,output
  await storeProfile(profile,reader.root,home);const {beginRun,prepareBaseline}=await import('./core.mjs');const baseline=await beginRun({repo:reader.root,contract,home});baseline.journey=[{phase:'contract_planning',start_at:planningAt,end_at:new Date().toISOString(),duration_ms:performance.now()-planningStart,status:'COMPLETED',leaf:true}];await prepareBaseline(baseline,{home,signal});
  const reproduced=contract.criteria.some(c=>c.required&&c.kind==='probe'&&baseline.results[c.id]?.status==='FAIL');const pendingManual=contract.criteria.some(c=>c.required&&c.kind==='manual');
  const error=Object.values(baseline.results).some(p=>['ERROR','STALE'].includes(p.status));
- const problem=automaticDraft && reproduced && !error ? draftProblem(contract.criteria,baseline.results) : null;
+ const problem=automaticDraft && reproduced && !error ? draftProblem(contract.criteria,baseline.results,retainedIds) : null;
  const ready=!problem&&!error&&baseline.status!=='ALREADY_SATISFIED'&&(contract.type!=='FIX'||reproduced||pendingManual);
  const code=error?'BASELINE_ERROR':baseline.status==='ALREADY_SATISFIED'?'ALREADY_SATISFIED':problem || (ready?'PLAN_READY':'FAILURE_NOT_REPRODUCED');
  const plan={schema_version:1,ready,code,contract_digest:hash(json(contract)),profile_digest:digestOf(profile),environment_digest,origin:{root_id:baseline.origin.root_id,head:baseline.origin.head,ref:baseline.origin.ref,index_digest:baseline.origin.index_digest,inventory_digest:baseline.origin.inventory_digest,source_mode:sourceMode},
@@ -44,7 +48,7 @@ export async function createJobPlan({repo,profilePath,acceptancePath,goal,output
  await writeFile(join(directory,'plan.md'),`# Repair plan\n\n${goal}\n\nStatus: ${code}\n\n${plan.next_action}\n\nModel: ${plan.model}; context: ${plan.context_policy}\n\n${plan.baseline.map(c=>'- '+c.id+': '+c.status).join('\n')}\n\nBaseline evidence run: ${baseline.id}\n\nThe execution baseline is checked again. The worker and the verifier share the project's installed dependencies.\n`,{flag:'wx',mode:0o600});
  return {plan:join(directory,'plan.json'),digest:digestOf(plan),ready,code,next_action:plan.next_action,baseline_run:baseline.id};
 }
-export async function runJobPlan(path,expectedDigest,{home=dataHome(),signal,worker,onEvent}={}){
+export async function runJobPlan(path,expectedDigest,{home=dataHome(),signal,worker,onEvent,fixId,history}={}){
  const plan=await readJson(path);requireThat(digestOf(plan)===expectedDigest,'Plan content changed','PLAN_CHANGED');validateJobPlan(plan);requireThat(plan.schema_version===1&&plan.ready,'Plan is not ready: '+plan.code,'PLAN_NOT_READY');
  const dir=resolve(path,'..'),local=await readJson(join(dir,'local.json')),profile=await readJson(join(dir,'profile.json')),contract=await readJson(join(dir,'contract.json'));
  requireThat(hash(json(contract))===plan.contract_digest&&digestOf(profile)===plan.profile_digest,'Plan inputs changed','PLAN_STALE');
@@ -52,6 +56,7 @@ export async function runJobPlan(path,expectedDigest,{home=dataHome(),signal,wor
  requireThat(['root_id','head','ref','index_digest','inventory_digest'].every(k=>origin[k]===plan.origin[k]),'Original project changed; create a new plan','PLAN_STALE');
  const env=await checkEnvironment(profile,{cwd:reader.root,signal});requireThat(environmentDigest(env)===plan.environment_digest&&await verifierIdentity()===plan.verifier_identity,'Verifier or environment changed','PLAN_STALE');
  const {beginRun,processRun}=await import('./core.mjs');const {commitRun,exportState}=await import('./store.mjs');const run=await beginRun({repo:reader.root,contract,home});
+ if(fixId){run.fix_id=fixId;run.check_history=history;}
  run.plan_digest=expectedDigest;run.profile_digest=plan.profile_digest;run.project_profile=profile;commitRun(run,'plan_bound',{plan_digest:expectedDigest},home);await exportState(run,home);
  return processRun(run,{home,signal,worker,onEvent});
 }

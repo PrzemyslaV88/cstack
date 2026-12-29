@@ -41,6 +41,19 @@ In Claude Code (`/plugin install cstack --marketplace PrzemyslaV88/cstack`) it i
 `done` means the declared checks pass on this change, not that every possible behavior
 is right. Strong checks matter more than anything else here.
 
+## What changed on each input
+
+In JSON, `probe_baseline` is `FAIL` when a required example showed a mismatch,
+`PASS` when all required examples ran and passed, and `UNKNOWN` when neither
+conclusion is supported. The older `baseline_reproduced` flag alone cannot
+distinguish an unknown result from a passing base.
+
+`case_counts` summarizes `probe_changes` for required probes. A case can be
+`FIXED`, `PRESERVED`, a `REGRESSION`, or `STILL_FAILING`. A case with no valid
+comparison is `UNMEASURED`. Check `outcome` separately for project tests, review
+and delivery requirements. Include all earlier examples that still apply in
+the checks file. Only [automatic repair drafts](REPAIR.md) inherit examples.
+
 ## Checks file
 
 ```json

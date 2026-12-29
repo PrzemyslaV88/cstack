@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="package.json"><img alt="Version 0.6.0" src="https://img.shields.io/badge/version-0.6.0-52edc5?style=flat-square&amp;labelColor=142138"></a>
+  <a href="package.json"><img alt="Version 0.7.0" src="https://img.shields.io/badge/version-0.7.0-52edc5?style=flat-square&amp;labelColor=142138"></a>
   <a href="docs/VALIDATION.md"><img alt="Validation evidence" src="https://img.shields.io/badge/validation-evidence_linked-52edc5?style=flat-square&amp;labelColor=142138"></a>
   <a href="#requirements"><img alt="Node.js 22.13 or newer" src="https://img.shields.io/badge/Node.js-22.13%2B-6c8fff?style=flat-square&amp;labelColor=142138"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-a5b6cf?style=flat-square&amp;labelColor=142138"></a>
@@ -30,7 +30,7 @@ Coding agents say "done" when the build is green, when they think they are finis
 ## What you can do with it
 
 - **Gate any agent's work:** `cstack verify` checks a change already in your working copy, made by Claude Code, Codex, Cursor, pstack or a person. No model is called. Re-check right before commit or merge with `verify --check`. [Verify a change →](docs/VERIFY.md)
-- **Fix a bug in one command:** `cstack fix "GOAL"` drafts small probe checks, checks for a reproduced failure and a distinct working case, shows you the expected behavior to approve, then fixes against exactly those checks with a Claude Code or Codex worker.
+- **Fix a bug with one worker.** `cstack fix "GOAL"` shows you a failing example and a nearby working case to approve. In 0.7, follow-up drafts on the same local branch also rerun earlier applied checks. The report shows what improved and what broke on each attempt. [Repair guide →](docs/REPAIR.md)
 - **Try several fixes when one fails:** optional alternates run in parallel, even across vendors, and all required automated checks must pass. The path tie-break ignores newly added test files and keeps existing-test and configuration edits in scope.
 - **Understand a project first:** dependency maps, stack inventories and change impact without a model.
 
@@ -199,7 +199,7 @@ cStack does not install project dependencies, build images or fall back to API-k
 
 ## Validation and development
 
-The 0.5 functional release gate passed **168 core/package tests, 90 benchmark regression tests and 4 offline grader tests**, covering **144 required acceptance IDs** ([release receipt](docs/validation/upgrade-0.5.0.json)). 0.6 has no release receipt yet.
+See the [0.7 repair checks](docs/VALIDATION.md#07-repair-checks) for the failure cases covered by the current tests. The [0.5 release receipt](docs/validation/upgrade-0.5.0.json) records the earlier release gate.
 
 ```sh
 npm run check
@@ -223,6 +223,7 @@ Tests cover false completion, isolation, changed evidence, crash/retry/resume be
 | [Codex plugin guide](docs/CODEX_PLUGIN.md) | Installation, skill discovery, requirements and installed-package validation. |
 | [Graph mapping and stack analysis](docs/PROJECT_ANALYSIS.md) | Supported formats, error frames, exports, evidence and scan limits. |
 | [Verify a change](docs/VERIFY.md) | The `verify` gate, checks files, outcomes, pstack integration, hooks and CI. |
+| [Repair a bug](docs/REPAIR.md) | Review a draft, preserve earlier examples, update requirements and read a retry report. |
 | [False-completion benchmark](bench/fc/README.md) | Claim versus gate versus hidden truth, arms, tasks and importing pstack runs. |
 | [Release checklist](docs/launch/CHECKLIST.md) | What must be checked on real machines and accounts before announcing. |
 | [Completion contracts](docs/CONTRACT.md) | Observable checks, review steps and the frozen repair objective. |
