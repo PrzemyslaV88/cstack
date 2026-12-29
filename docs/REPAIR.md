@@ -1,4 +1,4 @@
-# Repairing a bug with cStack 0.9
+# Repairing a bug with cStack 0.10
 
 Start in a clean Git checkout. A probe runs a command with a specific input and compares the result with an expected value.
 
@@ -33,6 +33,19 @@ On the same named branch, in the same checkout and local cStack state directory,
 - For unrelated work, use a separate branch or supply the complete contract. A detached checkout has no automatic history. If the earlier base is no longer an ancestor, supply current checks explicitly. The usual limits of 100 criteria and 100 cases per probe apply.
 
 For [`verify`](VERIFY.md) or an explicit `plan`, keep the earlier examples in your own checks file. This is also how to share them between machines and use them in CI. Recreate pending plans if the verifier identity changes.
+
+## Local fixes before a retry
+
+In 0.10, cStack can try a small correction after the first worker breaks an example that passed on the original code. Another measured case in the same required probe must still pass. This applies to schema 3 `FIX` runs that allow a retry and have complete usage records. It never runs inside `verify`.
+
+The worker must have changed just one existing JavaScript, TypeScript or Python source file of at most 64,000 bytes. Tests, configuration, protected files, declared inputs and pre-existing edits are excluded. cStack tries one of two kinds of change in a separate worktree.
+
+- For one changed region, it can switch a new comparison between strict and inclusive, such as changing `total >= cap` to `total > cap`.
+- For separate edits, it can restore a single replaced line from the original while keeping the other edits. It leaves `function` and `def` headers alone because new code can depend on their parameters.
+
+If there are more than three options, cStack skips the search. Exactly one option must pass every required automated check, including retained checks. cStack repeats verification before replacing the worker's file. The same review and approval rules still apply. The check results only establish the behavior covered by those examples.
+
+When no option passes or several pass, the next worker sees its original failed edit and feedback. A required verifier error stops the run. Local checks consume active time and no model tokens. They do not use a worker attempt. The optional `local_repair` result records the original digest, trials and selection. `SELECTED` describes that choice. Read the overall run status for current acceptance.
 
 ## Understanding token counts
 

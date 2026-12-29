@@ -1,5 +1,13 @@
 # Validation records
 
+## 0.10 repair checks
+
+The macOS release run on 29 December 2026 passed all 287 Node tests, 90 benchmark tests and four offline grader tests. The packaged plugin passed all 43 tests from the local repair suite and the five suites listed under 0.9. No tests were skipped. Syntax checks for 123 JavaScript modules, the plugin build and the offline demo passed.
+
+Run `node --test test/local-repair.test.mjs` to exercise the [local correction cases](../test/local-repair.test.mjs). They cover an exact limit, an isolated regression, ambiguous fixes, a second fault, a failed verifier and cancellation during the final check. The tests also check that the first proof and token counts survive, manual review still applies, and later changes invalidate evidence.
+
+Measure savings on identical failed edits with private checks withheld from both versions. Include deferrals and failed retries. Count the initial worker and any drafting separately when measuring whole tasks. A local success can remove every retry token for one edit while leaving the initial model cost unchanged.
+
 ## 0.9 repair checks
 
 The macOS release run on 29 December 2026 passed all 277 Node tests, 90 benchmark tests and four offline Python grader tests. The packaged plugin passed the 33 targeted tests below. No tests were skipped. Syntax checks for 121 JavaScript modules, the plugin build and the offline demo also passed.

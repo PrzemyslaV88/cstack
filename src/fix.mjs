@@ -190,7 +190,7 @@ export async function fixApprove(id, { home = dataHome(), signal, fixWorker, onE
     draft_tokens: record.draft_tokens ?? null,
     total_tokens: record.draft_tokens == null || run.accounting?.total_tokens == null ? null : record.draft_tokens + run.accounting.total_tokens,
     review: review.pending, changed_paths: run.changed_paths, worktree: run.worktree,
-    check_history: run.check_history, case_counts: caseCounts(probeChanges(run)), attempts: run.attempts.length,
+    check_history: run.check_history, case_counts: caseCounts(probeChanges(run)), attempts: run.attempts.length, local_repair: run.local_repair,
     next_action: status === 'VERIFIED' ? `Preview with: cstack patch ${run.id} --out DIR, then apply with: cstack apply ${run.id} --repo REPO --snapshot ${run.snapshot.source_digest}`
       : review.pending.length ? 'A person must review: ' + review.pending.map(p => p.criterion).join(', ') : 'Inspect the report: cstack report ' + run.id };
 }

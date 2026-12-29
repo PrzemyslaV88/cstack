@@ -11,6 +11,7 @@ import { createRunner } from './sandbox.mjs';
 import { codexWorker, usageTotals } from './codex.mjs';
 import { workerFor } from './workers.mjs';
 import { runAlternates } from './alternates.mjs';
+import { tryLocalRepair } from './local-repair.mjs';
 import { verify, failurePacket, verifierIdentity, probeChanges, describeCases, retryChanges } from './verification.mjs';
 import { codeMap, updateTasks, taskReady } from './graph.mjs';
 import { testPath, configPath } from './file-policy.mjs';
@@ -118,6 +119,7 @@ export function reviewDetails(run) {
   }
   const checks = run.contract.criteria.filter(c => c.required && c.kind !== 'manual');
   return { snapshot: run.snapshot?.source_digest || null,
+    ...(run.local_repair ? {local_repair:run.local_repair} : {}),
     automated_checks: !checks.length ? 'NOT_CONFIGURED' : checks.every(c => run.results[c.id]?.status === 'PASS') ? 'PASS' :
       checks.some(c => ['FAIL', 'ERROR', 'STALE'].includes(run.results[c.id]?.status)) ? 'NOT_PASSED' : 'NOT_RUN',
     pending, protected_changes: protectedChanges, review_required_changes: reviewRequired, additive_test_changes: additive,
@@ -359,6 +361,15 @@ export async function processRun(input, { home = dataHome(), worker, signal, aft
       persist('attempt_evaluated', { id: attempt.id, decision: attempt.decision });
       if (afterAttempt) await afterAttempt(structuredClone(run)); // Test/observability callback, never an authority.
       if (verdict) { stop(...verdict); break; }
+      const local = await tryLocalRepair(run, {home,runner,signal,remaining,persist});
+      if (local) {
+        updateTasks(run);
+        if (signal?.aborted) { stop('BLOCKED', 'Cancelled after local repair'); break; }
+        const result = deliveryDecision(run);
+        requireThat(result, 'Local repair has no delivery decision', 'INTEGRITY');
+        stop(...result);
+        break;
+      }
       if (run.contract.alternates && !run.alternates_summary && !signal?.aborted && remaining() > 0) {
         if (!canSpend(limits)) break;
         const { winner } = await measure('alternates_ms', () => runAlternates(run, { task, home, runner, worker, signal, remaining, persist, prompt: promptFor,
@@ -430,6 +441,7 @@ export async function writeReport(run, home = dataHome()) {
     `Worktree: ${run.worktree}`, `Base: ${run.base}`, `Candidate: ${run.snapshot?.source_digest || 'not sealed'}`,
     `Contract: ${run.contract_hash}`, `Runner: ${run.contract.runner.backend} / ${run.runner_identity || 'not checked'}`,
     `Reserved worker invocations: ${run.attempts.length}/${run.contract.budget.max_attempts}`, `Active time: ${run.spent_ms} ms`,
+    ...(run.local_repair ? [`Local repair: ${run.local_repair.status} · ${run.local_repair.path} · ${run.local_repair.trials.length} trials · 0 model tokens`] : []),
     `Input tokens: ${totals.input_tokens}; cached subset: ${totals.cached_input_tokens}; output: ${totals.output_tokens}; reasoning subset: ${totals.reasoning_output_tokens}`,
     `Worker: ${run.contract.worker || 'codex'}; authentication: ${run.auth?.authentication || 'not checked'}${run.auth?.authentication === 'api-key' ? ' (explicitly selected; usage is billed to the API account)' : ''}`,
     'Subscription allowance remaining: **unknown**. Token counters are not subscription allowance. A completed turn can overshoot the observed-token admission ceiling.',

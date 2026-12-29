@@ -29,12 +29,12 @@ async function failingProbeFiles(reader, criteria, results) {
 }
 // Only take line numbers from the last sealed edit. Excerpts still come from
 // the normal filtered reader and share the usual file and prompt limits.
-async function changedLines(retry, path) {
+export async function changedHunks(retry, path) {
  const diff = await command(['git','diff','--no-index','--no-ext-diff','--no-textconv','--no-color','-U0','--',
    join(retry.before,path),join(retry.after,path)], {cwd:retry.after,timeoutMs:1500,outputLimit:64000});
  if (diff.code !== 1 || diff.truncated || diff.timedOut) return [];
- return [...diff.stdout.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/gm)]
-   .map(m => ({line:Math.max(1,Number(m[1])),kind:'last-edit'}));
+ return [...diff.stdout.matchAll(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/gm)]
+   .map(([,old,removed='1',line,added='1'])=>({old:Number(old),removed:Number(removed),line:Number(line),added:Number(added)}));
 }
 export async function buildContext(repo,contract,{results={},previous=null,thread=null,maxGraphFiles=2000,conventions=[],retry=null}={}){
  const settings=contract.context||{policy:'filename-v1',files:[],frames:[],symbols:[]};
@@ -74,7 +74,7 @@ export async function buildContext(repo,contract,{results={},previous=null,threa
  if(retry){
   const edited=selected.filter(r=>!r.test && retry.paths.includes(r.path) && prior.get(r.path)!==r.sha256);
   for(const row of edited.slice(0,3)){
-   const points=await changedLines(retry,row.path);
+   const points=(await changedHunks(retry,row.path)).map(h=>({line:Math.max(1,h.line),kind:'last-edit'}));
    if(!points.length)continue;
    row.points=[...row.points.filter(p=>p.kind==='trace'),...points,...row.points.filter(p=>p.kind!=='trace')];
    row.reasons.push({signal:'last-edit lines '+points.slice(0,8).map(p=>p.line).join(','),score:0});

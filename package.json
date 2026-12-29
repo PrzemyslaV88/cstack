@@ -1,6 +1,6 @@
 {
   "name": "@cstack/cli",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Single-worker, isolated, evidence-gated Codex engineering controller",
   "type": "module",
   "private": true,

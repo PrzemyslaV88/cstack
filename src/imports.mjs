@@ -47,7 +47,7 @@ export function tokens(source, python = false) {
       i++; while (i < source.length && /[\w$]/.test(source[i])) i++;
       out.push({ value: source.slice(start, i), raw: source.slice(start, i), line: at, kind: 'word' }); continue;
     }
-    out.push({ value: c, raw: c, line: at, kind: 'punct' }); i++;
+    out.push({ value: c, raw: c, line: at, kind: 'punct', offset: start }); i++;
   }
   return out;
 }
