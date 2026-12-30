@@ -44,7 +44,7 @@ export function normalizeContract(raw) {
   const criteria = raw.criteria.map((c, index) => {
     requireThat(c && typeof c === 'object', 'Invalid criterion');
     if (v3) {
-      exactKeys(c, ['id','text','required','kind','timeout_ms','argv','expected_tests','cases','adapter','roots','plugins','config'], 'criterion');
+      exactKeys(c, ['id','text','required','kind','timeout_ms','argv','expected_tests','cases','domain','adapter','roots','plugins','config'], 'criterion');
       requireThat(typeof c.text === 'string' && c.text.length <= 2000, 'Criterion text exceeds 2000 characters');
     }
     const id = c.id || `AC${index + 1}`;
@@ -56,7 +56,7 @@ export function normalizeContract(raw) {
       requireThat(c.argv?.includes('--test') && Array.isArray(c.expected_tests), `${id}: v0.2 command checks need expected_tests, or use an external probe`);
       kind = 'node-test';
     }
-    if (v3) exactKeys(c, ['id','kind','text','required','timeout_ms', ...(kind==='probe' ? ['argv','cases'] : kind==='node-test' ? ['argv','expected_tests'] : kind==='test-suite' ? ['adapter','roots','expected_tests','plugins','config'] : [])], kind+' criterion');
+    if (v3) exactKeys(c, ['id','kind','text','required','timeout_ms', ...(kind==='probe' ? ['argv','cases','domain'] : kind==='node-test' ? ['argv','expected_tests'] : kind==='test-suite' ? ['adapter','roots','expected_tests','plugins','config'] : [])], kind+' criterion');
     requireThat(['probe', 'node-test', 'manual', ...(v3 ? ['test-suite'] : [])].includes(kind), `Unsupported criterion kind ${kind}`);
     requireThat(c.required === undefined || typeof c.required === 'boolean', 'required must be boolean');
     const out = { id, text: c.text.trim(), required: c.required !== false, kind,
@@ -81,6 +81,17 @@ export function normalizeContract(raw) {
     }
     if (kind === 'probe') {
       requireThat(Array.isArray(c.cases) && c.cases.length > 0 && c.cases.length <= 100, `${id} needs bounded external probe cases`);
+      if (v3 && c.domain!==undefined) {
+        requireThat(Array.isArray(c.domain) && c.domain.length>=1 && c.domain.length<=8,'Expected 1-8 domain arguments');
+        let size=1;
+        out.domain=c.domain.map(arg=>{
+          if (arg==='boolean') { size*=2; return arg; }
+          requireThat(Array.isArray(arg) && arg.length===2 && arg.every(Number.isSafeInteger) && arg[0]<=arg[1],'Expected a boolean or inclusive integer bounds');
+          size*=arg[1]-arg[0]+1;
+          return [...arg];
+        });
+        requireThat(size<=32768,'Probe domain exceeds 32768 inputs');
+      }
       const caseIds = new Set();
       out.cases = c.cases.map((item, i) => {
         if (v3) exactKeys(item, ['id','stdin','expect_json','expect_stdout'], 'probe case');

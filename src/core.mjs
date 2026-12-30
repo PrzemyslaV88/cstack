@@ -108,7 +108,19 @@ function currentChallenge(run) {
     ? run.challenge : undefined;
 }
 function exampleRequest(run) {
-  if (run.draft_ids && !approved(run,'probe-equivalence')) return missingExample(currentChallenge(run));
+  const challenge=currentChallenge(run);
+  if (!run.draft_ids || !challenge || approved(run,'probe-equivalence')) return;
+  const request=missingExample(challenge);
+  if (!request) return;
+  // A single surviving variation is advisory when every requirement has
+  // contrasting examples and catches a different variation. Never infer
+  // equivalence from this rule or waive an unresolved domain comparison.
+  if (challenge.status==='COMPLETE' && challenge.trials.filter(t=>t.status==='SURVIVED').length===1 &&
+      !run.contract.criteria.some(c=>c.domain)) {
+    const detected=challenge.trials.filter(t=>t.status==='DETECTED');
+    if (detected.length && evidenceSummary(run.contract,run.draft_ids,run.results,{...challenge,trials:detected}).confidence.level==='STRONG') return;
+  }
+  return request;
 }
 export function protectedChangeList(run) {
   const protectedPaths = new Set([...(run.protected_paths || []), ...(run.initial_snapshot?.entries || [])
@@ -168,7 +180,7 @@ function deliveryDecision(run) {
   return ['VERIFIED', 'All required outcomes have current evidence against the sealed candidate'];
 }
 export const coverageAdvice = 'Assert only the requested public behavior. Use stable inputs and check each required effect without assuming incidental wording, ordering or internal structure. Vary one input to catch a fix that only handles the example. Include a nearby case that must keep working.' +
-  ' For natural-language intent, test what the cue applies to. Include the same cue about an unrelated subject followed by a legitimate request. Vary leading punctuation, intervening words and phrasing. Check the same decision across supported languages and modes where the rule is shared. Preserve ordinary requests with multiword modifiers and polite insertions. Avoid matching only the examples.';
+  ' For natural-language intent, test what the cue applies to. Include the same cue about an unrelated subject followed by a legitimate request. Vary leading punctuation, intervening words and phrasing. Trace which action and subject each clause affects, which exclusions apply and which instruction wins when their order changes. Check the same decision across supported languages and modes where the rule is shared. Preserve ordinary requests with multiword modifiers and polite insertions. Avoid matching only the examples.';
 
 // Keep full evidence in the report. Give the worker the counterexample before
 // the driver, which can be longer than the entire feedback budget.

@@ -1,4 +1,4 @@
-# Repairing a bug with cStack 0.13
+# Repairing a bug with cStack 0.14
 
 Start in a clean Git checkout. A probe runs a command with a specific input and compares the result with an expected value.
 
@@ -36,6 +36,8 @@ cstack fix 'Repair addition. Only edit calc.mjs.
 
 For automatic drafts, cStack numbers bullet points and numbered list items in order. Each item needs a required case with a matching prefix such as `R2-mixed-signs`. The controller checks the actual input and expected result against the original code. A missing link returns `MISSING_REQUIREMENT` before a repair worker starts, even with `--yes`. Optional checks and inherited checks cannot fill an empty slot. Planning baselines are for inspection. Resume the repair run after approval.
 
+For a request with several clauses, check which action and subject each clause affects. Try reversing their order. For example, “Cancel the delivery and keep the reminder” must preserve the reminder. Include the opposite combination and an unrelated action. The drafting prompt asks for these interactions, but a checklist match alone cannot establish understanding.
+
 Compare each line with its cases. For example, a test of `4 + 2` labelled `R2-mixed-signs` would be a bad check despite its label. A passing case only establishes its own result. Try another value and a nearby case where the answer should change. For plain prose, the `draft` rows show the worker's interpretation. cStack cannot count every implied requirement. Supplying `--checks` makes your own criteria authoritative and skips automatic mapping.
 
 For a single file, use a standalone sentence such as `Only edit calc.mjs.` or `For implementation edit only src/Module.ts.` The English forms `only edit`, `edit only`, `modify` and `change` accept simple relative filenames with an extension. Check the displayed allowed files before approval. For multiple files, paths with spaces or other wording, set [`allowed_paths`](CONTRACT.md#file-limits-schema-3) in your checks. If a repair includes an extra file, inspect the candidate, restore the unexpected changes there and resume to rerun verification.
@@ -58,7 +60,7 @@ Read two results together. `VERIFIED` means the frozen checks and delivery condi
 
 | Rating | How to use it |
 | --- | --- |
-| `STRONG` | Distinct inputs with contrasting expected answers used the same command and its examples detected a variant. All attempted variants were detected. Check that the examples express the intended rule. |
+| `STRONG` | Distinct inputs with contrasting expected answers used the same command and its examples detected a variant. The challenge finished with no unresolved survivor. Check that the examples express the intended rule. |
 | `LIMITED` | Look for a single example, similar inputs, identical expected answers, an untested change or a surviving variant. Add a distinguishing case where the requirement calls for one. |
 | `UNRESOLVED` | An example failed, evidence is missing or stale, or there are no required probes. A failure on the original code during planning can be the expected reproduction of the bug. |
 
@@ -70,7 +72,12 @@ Only a measured wrong answer counts as `DETECTED`. A crash or malformed response
 
 ## When a deliberate edit survives
 
-With automatically drafted checks, a measured `SURVIVED` trial puts the repair in `NEEDS_MANUAL_VERIFICATION`, even with `--yes`. The result names each edit, the affected line and a way to distinguish it. The patch and apply commands stay blocked. A later incomplete trial cannot resolve a known survivor.
+For automatically drafted checks, 0.14 can finish without asking for a decision in two situations.
+
+- **All declared inputs agree.** For a [finite batch probe](CONTRACT.md), cStack compares the candidate with the edit on every declared input. `EQUIVALENT_ON_DOMAIN` means the outputs matched within these bounds. Both implementations could still give the same wrong answer. When they disagree, the report gives the first differing input for review.
+- **One edit survives on an open input space.** The challenge must finish, and every requirement needs contrasting examples on a command that detected another edit. A single survivor then remains visible as a `LIMITED` warning. This accepts some risk of a missed distinction. Inspect the surviving edit when the boundary matters.
+
+Other measured survivors still produce `NEEDS_MANUAL_VERIFICATION`, even with `--yes`. The patch and apply commands stay blocked. Missing measurements cannot clear an existing survivor. Required checks, scope restrictions and explicit manual criteria still apply.
 
 For the word example above, copy the complete `acceptance.json` named in the result to a private file outside the repository. Keep all existing cases and add the two distinguishing inputs to the same boolean probe. Use the actual checklist prefix for your rule.
 
@@ -111,7 +118,9 @@ When no option passes or several pass, the next worker sees its original failed 
 
 ## Understanding token counts
 
-The JSON result of `fix` reports `draft_tokens` separately. Supplying `--checks` uses zero drafting tokens. After approval, `total_tokens` includes the draft and all recorded repair attempts. A missing count is unknown. The repair run's own budget and report cover its attempts, excluding the separate draft.
+cStack unwraps a JSON code block locally. If a successful drafting call returns malformed JSON of at most 32,000 characters with known usage, cStack can ask once for a syntax correction within the original deadline. It checks the sequence of keys and values and the internal container structure before accepting the correction. Invalid criteria or failed checks still follow the usual validation path.
+
+The JSON result of `fix` reports `draft_turns` and the combined `draft_tokens` separately. Supplying `--checks` uses zero drafting tokens. After approval, `total_tokens` includes the draft and all recorded repair attempts. A missing count is unknown. The repair run's own budget and report cover its attempts, excluding the separate draft.
 
 On a Codex resume, cStack subtracts the preceding counter for the same thread. Cached input is already included in input. Reasoning tokens are already included in output. Previous reports remain unchanged. If the counters cannot be reconciled, cStack stops admitting more workers. A shorter prompt can still lead to more tool calls and higher total usage.
 

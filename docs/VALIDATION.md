@@ -1,5 +1,13 @@
 # Validation records
 
+## 0.14 repair checks
+
+On 30 December 2026 (UTC) the macOS release run passed all 322 Node tests, 90 benchmark tests and four offline grader tests. The packaged runtime passed 89 targeted tests. No tests were skipped. Syntax checks for 129 JavaScript modules, the plugin build and the offline demo passed.
+
+Run `node --test test/autonomy.test.mjs` for the [autonomous repair checks](../test/autonomy.test.mjs). The suite compares a redundant boundary across 27,648 inputs with a real difference at equality. It also checks incomplete measurements, one surviving edit versus two, syntax recovery through both worker interfaces, changed answers, interrupted drafts and accounting for both turns.
+
+For live comparisons, give both versions the same starting files, goals and budgets. Count a correct automatic completion only when the delivered candidate passes every withheld check and stays in scope. Report correct patches awaiting review, incorrect deliveries and newly broken behavior separately. A comparison of two implementations over the same inputs cannot supply their expected answers.
+
 ## 0.13 repair checks
 
 The macOS release run on 29 December 2026 (UTC) passed all 315 Node tests, 90 benchmark tests and four offline grader tests. The packaged plugin passed 82 targeted tests. No tests were skipped. Syntax checks for 128 JavaScript modules, the plugin build and the offline demo passed.

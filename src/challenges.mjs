@@ -53,7 +53,7 @@ export function missingExample(challenge) {
   const missing=[];
   for (const t of challenge?.trials || []) {
     if (t.status!=='SURVIVED') continue;
-    const hint=t.kind==='pattern' ? (/leading/.test(t.operation) ? 'extra text before the match' : 'extra text after the match')
+    const hint=t.domain?.difference ? 'the differing input '+JSON.stringify(t.domain.difference) : t.kind==='pattern' ? (/leading/.test(t.operation) ? 'extra text before the match' : 'extra text after the match')
       : t.kind==='boundary' ? 'a value exactly at the limit'
       : t.kind==='logical' ? 'one condition true and the other false'
       : t.kind==='arithmetic' ? 'unequal nonzero operands with different results'
@@ -76,6 +76,52 @@ export function challengeResult(probes,proofs) {
     }
   }
   return {status:rejected.length?'DETECTED':'SURVIVED',rejected};
+}
+
+// Exhaust only a declared finite domain using the same frozen batch driver.
+// Agreement says nothing about inputs outside those bounds.
+export async function compareDomain(probes,runner,before,after,deadline,signal) {
+  const probe=probes.find(c=>c.domain);
+  if (!probe) return;
+  const {domain,argv}=probe;
+  if (probes.some(c=>JSON.stringify(c.argv)!==JSON.stringify(argv) ||
+      (c.domain && JSON.stringify(c.domain)!==JSON.stringify(domain)))) return;
+  let tuples=[[]];
+  for (const arg of domain) {
+    const values=arg==='boolean'?[false,true]:Array.from({length:arg[1]-arg[0]+1},(_,i)=>arg[0]+i);
+    tuples=tuples.flatMap(t=>values.map(x=>[...t,x]));
+  }
+  const scalar=x=>typeof x==='boolean' || typeof x==='string' || Number.isFinite(x) || x===null;
+  function parse(text) {
+    try { return JSON.parse(text); } catch { return undefined; }
+  }
+  const indices=new Map(tuples.map((t,i)=>[JSON.stringify(t),i]));
+  const known=new Map();
+  for (const item of probes.flatMap(c=>c.cases)) {
+    const batch=parse(item.stdin);
+    if (!Array.isArray(batch) || !batch.length || !Array.isArray(item.expect_json) || batch.length!==item.expect_json.length) return;
+    for (const [j,t] of batch.entries()) {
+      const i=indices.get(JSON.stringify(t));
+      if (i===undefined || !scalar(item.expect_json[j]) || (known.has(i) && known.get(i)!==item.expect_json[j])) return;
+      known.set(i,item.expect_json[j]);
+    }
+  }
+  if (new Set(known.values()).size<2) return;
+  const input=JSON.stringify(tuples);
+  async function observe(cwd) {
+    const timeoutMs=Math.min(probe.timeout_ms,deadline-Date.now());
+    if (timeoutMs<=0 || signal?.aborted) return;
+    const r=await runner.execute(argv,{cwd,input,signal,timeoutMs});
+    if (r.code!==0 || r.timedOut || r.aborted || r.truncated) return;
+    const values=parse(r.stdout);
+    if (!Array.isArray(values) || values.length!==tuples.length || !values.every(scalar)) return;
+    for (const [i,y] of known) if (values[i]!==y) return;
+    return values;
+  }
+  const a=await observe(before), b=a && await observe(after);
+  if (!b) return;
+  const index=a.findIndex((x,i)=>x!==b[i]);
+  return {inputs:tuples.length,criterion:probe.id,...(index<0?{}:{difference:tuples[index]})};
 }
 
 export async function challengeProbes(run,{home,runner,signal,remaining}) {
@@ -105,6 +151,13 @@ export async function challengeProbes(run,{home,runner,signal,remaining}) {
       const snapshot=await sealCandidate(trial,temp);
       const proofs=await verify(trial,snapshot,runner,{home:temp,signal,deadline});
       const result=challengeResult(probes,proofs);
+      if (result.status==='SURVIVED' && probes.some(c=>c.domain)) {
+        const comparison=await compareDomain(probes,runner,run.snapshot.path,snapshot.path,deadline,signal).catch(()=>null);
+        if (comparison) {
+          result.domain=comparison;
+          if (!comparison.difference) result.status='EQUIVALENT_ON_DOMAIN';
+        }
+      }
       record.trials.push({kind,...(operation ? {operation} : {}),line,digest:snapshot.source_digest,...result});
       if (result.status==='UNMEASURED' || signal?.aborted) return record;
     }

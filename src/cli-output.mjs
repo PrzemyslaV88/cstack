@@ -14,7 +14,8 @@ export function evidenceLines(review) {
     ...(confidence ? ['Probe evidence — '+confidence.level,
       ...confidence.requirements.map(r=>r.id+' '+r.level+' — '+r.examples+' examples, '+r.detected+' variants detected'+
         (r.reasons.length?' · '+r.reasons.join(' · '):'')),
-      ...(confidence.challenge?.trials || []).map(t=>confidence.challenge.path+' line '+t.line+' · '+(t.operation || t.kind)+' '+t.status),
+      ...(confidence.challenge?.trials || []).map(t=>confidence.challenge.path+' line '+t.line+' · '+(t.operation || t.kind)+' '+t.status+
+        (t.domain?' · '+t.domain.inputs+' combinations'+(t.domain.difference?' · differs at '+JSON.stringify(t.domain.difference):''):'')),
       ...(confidence.challenge?.trials.some(t=>t.status==='SURVIVED') ?
         ['Review the surviving edit. Add a distinguishing example if the change affects required behavior.'] : []),
     ] : []),
@@ -27,7 +28,7 @@ export function renderResult(value, format='markdown') {
   if(Array.isArray(value.requirements) || value.confidence?.requirements) {
     const {requirements,allowed_paths,out_of_scope,cases,confidence,coverage,...rest}=value;
     const details=evidenceLines({requirements,allowed_paths,out_of_scope,confidence,coverage});
-    for(const c of cases || []) details.push(c.criterion+'/'+c.case+'  '+JSON.stringify(c.input)+' → '+JSON.stringify(c.expected)+'  (baseline '+JSON.stringify(c.today)+')');
+    for(const c of cases || []) details.push(c.criterion+'/'+c.case+(c.domain?' domain '+JSON.stringify(c.domain):'')+'  '+JSON.stringify(c.input)+' → '+JSON.stringify(c.expected)+'  (baseline '+JSON.stringify(c.today)+')');
     value={...rest, evidence:'\n'+details.map(line=>'- '+line).join('\n')};
   }
   return value.markdown || Object.entries(value).filter(([k])=>k!=='markdown').map(([k,v])=>`${k.replaceAll('_',' ')}: ${plain(typeof v==='object'?JSON.stringify(v):v)}`).join('\n')+'\n';
