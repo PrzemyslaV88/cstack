@@ -1,5 +1,13 @@
 # Validation records
 
+## 0.13 repair checks
+
+The macOS release run on 29 December 2026 (UTC) passed all 315 Node tests, 90 benchmark tests and four offline grader tests. The packaged plugin passed 82 targeted tests. No tests were skipped. Syntax checks for 128 JavaScript modules, the plugin build and the offline demo passed.
+
+Run `node --test test/decision-coverage.test.mjs` to reproduce the [decision and preservation checks](../test/decision-coverage.test.mjs). A one-sided draft, a working example from a different command and a changed baseline must stop before the repair worker runs. A working example under a separate criterion on the same command remains valid.
+
+The delivery tests exercise an exact-word rule with ordinary examples, then add prefix and suffix examples that expose a partial fix. They also check a genuinely redundant boundary, snapshot-specific review and a later failed example. Count correct patches awaiting review separately from completed repairs. Report incorrect approvals and valid patches held for review together so a stricter gate cannot appear to improve code quality simply by accepting fewer changes.
+
 ## 0.12 repair checks
 
 The macOS release run on 29 December 2026 (UTC) passed all 306 Node tests, 90 benchmark tests and four offline grader tests. The packaged plugin passed 73 targeted tests. No tests were skipped. Syntax checks for 127 JavaScript modules, the plugin build and the offline demo passed.

@@ -42,8 +42,9 @@ export function localEdits(before, after, hunks, python = false) {
     const [h] = hunks, prior = new Set(comparisons(before,python).map(c=>c.key));
     for (const {key,line,offset,op,value} of comparisons(after,python)) {
       if (line < h.line || line >= h.line+h.added || prior.has(key)) continue;
-      const source = after.slice(0,offset) + value + (op.length === 1 ? '=' : '') + after.slice(offset+op.length);
-      if (source !== before) edits.push({kind:'boundary',line,source});
+      const replacement = value + (op.length === 1 ? '=' : '');
+      const source = after.slice(0,offset) + replacement + after.slice(offset+op.length);
+      if (source !== before) edits.push({kind:'boundary',operation:op+' → '+replacement,line,source});
       if (edits.length > 3) return [];
     }
   }

@@ -15,7 +15,7 @@ import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { setupProject } from './setup.mjs';
 import { createJobPlan, runJobPlan } from './job-plan.mjs';
-import { requestedFile, requestedItems } from './requirements.mjs';
+import { expectedAnswer, requestedFile, requestedItems } from './requirements.mjs';
 import { createWorktree, linkEnvironment, git } from './snapshot.mjs';
 import { resolveDependencies } from './environment.mjs';
 import { workers, workerNames } from './workers.mjs';
@@ -24,7 +24,7 @@ import { loadRun, lastAppliedFix } from './store.mjs';
 import { observedCases, caseCounts, probeChanges } from './verification.mjs';
 import { effectiveStatus, reviewDetails, outcomeOf, coverageAdvice } from './core.mjs';
 import { atomicJson, readJson } from './artifacts.mjs';
-import { CstackError, requireThat, dataHome, exactKeys, safeId, digestOf } from './util.mjs';
+import { CstackError, requireThat, dataHome, exactKeys, safeId } from './util.mjs';
 
 export const DRAFT_FILE = 'cstack-checks.json';
 export function draftPrompt(goal, { direct = false, retained = 0 } = {}) {
@@ -41,7 +41,8 @@ export function draftPrompt(goal, { direct = false, retained = 0 } = {}) {
     'Checks run offline in a read-only sandbox from the repository root. Include at least one case that FAILS with today\'s code because of the requested change, and at least one case that already works and must keep working.',
     'Use one short probe with several cases when possible. Each command and stdin pair must be unique across the entire draft. Cover each distinct decision. Test an interaction with an earlier rule by varying one condition.',
     'Separate requested outcomes, exclusions and boundaries. Challenge a partial fix with a similar input that should produce a different answer.',
-    'For each rule, imagine the simplest wrong implementation. Choose distinct examples that expose it, including a contrasting answer when meaningful. Check lookalikes at word boundaries and interactions across supported modes.',
+    'Before proposing a fix, identify ordinary working inputs from the implementation and callers. For each rule pair an example where it applies with a near miss where it does not. Preserve an existing variation in each supported mode. Use the identical argv for related cases. Every command showing a bug needs a passing neighbour and contrasting expected answers.',
+    'For language tasks cover natural multiword modifiers and polite insertions between the action and object in each language. Combine a refusal with a repeated request in another language. Check a nearby refusal about a different item too.',
     ...(items.length ? ['Use one probe for multiple items. Give each item below a distinct required case. Prefix its case ID with the item number and a hyphen, e.g. R1-accept. Test the actual wording of each item.',
       ...items.map(item=>item.id+' '+item.text)] : []),
     coverageAdvice,
@@ -100,18 +101,17 @@ function followUp(prior, criteria, explicit) {
   const history = { from: prior.id, retained: [], superseded: [] };
   const additions = [], inputs = new Map();
   const key = (c, item) => JSON.stringify([c.argv, item.stdin]);
-  const expected = item => digestOf(Object.hasOwn(item, 'expect_json') ? ['json', item.expect_json] : ['text', item.expect_stdout]);
   const ids = new Set(criteria.map((c,i) => c.id || 'AC'+(i+1)));
   for (const c of criteria) {
     if (c.required === false || (c.kind && c.kind !== 'probe')) continue;
-    for (const item of c.cases || []) inputs.set(key(c,item), expected(item));
+    for (const item of c.cases || []) inputs.set(key(c,item), expectedAnswer(item));
   }
   for (const c of prior.contract.criteria) {
     if (!c.required || c.kind !== 'probe') continue;
     const cases = [];
     for (const item of c.cases) {
       const name = c.id+'/'+item.id, input = key(c,item), next = inputs.get(input);
-      const wanted = expected(item);
+      const wanted = expectedAnswer(item);
       if (next === wanted) { history.retained.push(name); continue; }
       if (explicit) { history.superseded.push(name); continue; }
       requireThat(!next, 'Draft contradicts '+name+'. Supply the complete revised contract with --checks.', 'CHECK_CONFLICT');
@@ -172,7 +172,7 @@ export async function fixDraft({ repo = '.', goal, worker = 'codex', checks, yes
   const baselineRun = await loadRun(local.baseline_run, home);
   requireThat(baselineRun.origin.ref === ref, 'Branch changed while drafting. Start a new fix.', 'PLAN_STALE');
   const cases = summarizeCases(baselineRun.baseline, frozen.criteria);
-  const evidence = { confidence:plan.confidence, ...(frozen.allowed_paths ? {allowed_paths:frozen.allowed_paths} : {}),
+  const evidence = { confidence:plan.confidence, ...(plan.coverage ? {coverage:plan.coverage} : {}), ...(frozen.allowed_paths ? {allowed_paths:frozen.allowed_paths} : {}),
     ...(plan.requirements ? {requirements:plan.requirements} : {}) };
   const record = { schema_version: 1, id, goal, worker, source, draft_tokens: draftTokens, plan: plan.plan, plan_digest: plan.digest, ready: plan.ready, code: plan.code, created_at: new Date().toISOString() };
   if (history) record.check_history = history;
@@ -181,7 +181,8 @@ export async function fixDraft({ repo = '.', goal, worker = 'codex', checks, yes
     const reason = plan.code === 'ALREADY_SATISFIED' ? 'The checks already pass on the current code, so they do not demonstrate the requested change. Rephrase the goal or supply checks with --checks.'
       : plan.code === 'MISSING_REQUIREMENT' ? 'Clarify the goal or supply complete checks with --checks. No required case for '+plan.requirements.filter(r=>r.status==='MISSING').map(r=>r.id+' '+r.text).join(', ')
       : plan.code === 'UNMEASURED_DRAFT' ? 'A drafted check crashed or returned malformed output. Check the driver and capture the expected behaviour as an observable value.'
-      : plan.code === 'MISSING_PRESERVATION' ? 'The draft reproduces a failure. Add a distinct required example that already passes and should keep working.'
+      : plan.code === 'MISSING_PRESERVATION' ? 'The draft reproduces a failure. For each failing command add a distinct required example that already passes and should keep working.'
+      : plan.code === 'MISSING_CONTRAST' ? 'Test the other side of the decision using the same command and a different expected answer. For intentionally constant behavior, supply the complete checks with --checks.'
       : plan.code === 'DUPLICATE_DRAFT_INPUT' ? 'The draft runs the same input through the same command twice. Use distinct inputs for the bug and the behaviour to preserve.'
       : plan.code === 'FAILURE_NOT_REPRODUCED' ? 'The new checks do not demonstrate the requested failure. Rephrase the goal or supply checks with --checks.'
       : 'The checks could not run on the current code: ' + plan.code;
@@ -204,11 +205,13 @@ export async function fixApprove(id, { home = dataHome(), signal, fixWorker, onE
   return { schema_version: 1, id, stage: 'fix', run_id: run.id, outcome: outcomeOf(status), status, reason: run.reason, approved_by: approvedBy,
     draft_tokens: record.draft_tokens ?? null,
     total_tokens: record.draft_tokens == null || run.accounting?.total_tokens == null ? null : record.draft_tokens + run.accounting.total_tokens,
+    ...(review.coverage ? {coverage:review.coverage} : {}),
     review: review.pending, confidence:review.confidence, changed_paths: run.changed_paths, worktree: run.worktree,
     ...(review.allowed_paths ? {allowed_paths:review.allowed_paths,out_of_scope:review.out_of_scope} : {}),
     ...(review.requirements ? {requirements:review.requirements} : {}),
     check_history: run.check_history, case_counts: caseCounts(probeChanges(run)), attempts: run.attempts.length, local_repair: run.local_repair,
     next_action: status === 'VERIFIED' ? `Preview with: cstack patch ${run.id} --out DIR, then apply with: cstack apply ${run.id} --repo REPO --snapshot ${run.snapshot.source_digest}`
+      : review.pending.some(p=>p.criterion==='probe-equivalence') ? run.reason+' Original checks: '+join(dir,'acceptance.json')
       : review.out_of_scope?.length ? 'Restore out-of-scope files in the candidate, then run cstack resume ' + run.id
       : status==='NEEDS_MANUAL_VERIFICATION' && review.pending.length ? 'A person must review: ' + review.pending.map(p => p.criterion).join(', ') : 'Inspect the report: cstack report ' + run.id };
 }

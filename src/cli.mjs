@@ -39,7 +39,7 @@ cstack run ["Goal matching contract"] --repo /path/repo --contract /path/contrac
 cstack status RUN_ID
 cstack resume RUN_ID
 cstack evidence RUN_ID --criterion AC1
-cstack approve RUN_ID --criterion AC1|change-review|outcome --snapshot SHA256 --note "Human evidence"
+cstack approve RUN_ID --criterion AC1|change-review|outcome|probe-equivalence --snapshot SHA256 --note "Human evidence"
 cstack report RUN_ID
 cstack export RUN_ID --out /new/export/directory
 

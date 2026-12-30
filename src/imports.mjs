@@ -17,6 +17,7 @@ export function tokens(source, python = false) {
     if (!python && c === '/') {
       const previous = out.findLast(t => t.kind !== 'newline');
       if (!previous || ['=', '(', '[', '{', ',', ':', ';', '!', '?', 'return', '=>'].includes(previous.value) ||
+          (previous.kind==='punct' && ['&','|'].includes(previous.value)) ||
           (previous.value === '>' && out.at(-2)?.value === '=')) {
         let end = i + 1, characterClass = false;
         while (end < source.length && source[end] !== '\n') {

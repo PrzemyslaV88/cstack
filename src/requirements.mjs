@@ -50,6 +50,46 @@ export function requirementEvidence(contract, draftIds, results) {
   });
 }
 
+// The same command can serve several checklist items. Keep the original
+// examples in the frozen contract and expose only case IDs to the worker.
+export function draftCoverage(criteria,draftIds,baseline) {
+  const groups=new Map(), inputs=new Set();
+  for (const c of criteria.filter(c=>c.required && c.kind==='probe')) {
+    const observed=observedCases(baseline[c.id]), driver=JSON.stringify(c.argv);
+    for (const item of c.cases) {
+      const key=JSON.stringify([c.argv,item.stdin]);
+      if (inputs.has(key)) return {problem:'DUPLICATE_DRAFT_INPUT',groups:[]};
+      inputs.add(key);
+      if (!observed.has(item.id)) return {problem:'UNMEASURED_DRAFT',groups:[]};
+      if (!draftIds.includes(c.id)) continue;
+      if (!groups.has(driver)) groups.set(driver,{change:[],preserve:[],answers:new Set()});
+      const group=groups.get(driver);
+      group[observed.get(item.id)?'preserve':'change'].push(c.id+'/'+item.id);
+      group.answers.add(contrastKey(item));
+    }
+  }
+  const rows=Array.from(groups.values(),({change,preserve,answers})=>({change,preserve,contrasting:answers.size>1}));
+  const changed=rows.filter(g=>g.change.length);
+  const problem=!changed.length ? 'FAILURE_NOT_REPRODUCED' :
+    changed.some(g=>!g.preserve.length) ? 'MISSING_PRESERVATION' :
+    changed.some(g=>!g.contrasting) ? 'MISSING_CONTRAST' : null;
+  return {groups:rows,problem};
+}
+
+export function expectedAnswer(item) {
+  return digestOf(Object.hasOwn(item,'expect_json') ? ['json',item.expect_json] : ['text',item.expect_stdout]);
+}
+
+// One response can satisfy both a JSON expectation and exact stdout.
+// Preserve the original comparison mode when freezing and replaying cases.
+function contrastKey(item) {
+  if (Object.hasOwn(item,'expect_stdout')) {
+    try { return expectedAnswer({expect_json:JSON.parse(item.expect_stdout)}); }
+    catch { /* ordinary text */ }
+  }
+  return expectedAnswer(item);
+}
+
 // Group cosmetic variants only for reporting. The verifier still runs each
 // exact input. A different command cannot supply another command's contrast.
 function inputShape(input) {
@@ -66,7 +106,7 @@ function strength(row, cases, challenge) {
     const group=groups.get(driver);
     linked.set(key,group);
     group.inputs.add(inputShape(item.stdin));
-    group.outputs.add(digestOf(Object.hasOwn(item,'expect_json') ? ['json',item.expect_json] : ['text',item.expect_stdout]));
+    group.outputs.add(contrastKey(item));
   }
   const groupsList=[...groups.values()];
   const incomplete=!row.checks.length || row.checks.some(c=>c.status==='UNMEASURED');

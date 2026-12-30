@@ -9,6 +9,8 @@ export function evidenceLines(review) {
     ...(review.out_of_scope?.length ? ['Outside scope — '+review.out_of_scope.join(', ')] : []),
     ...(review.requirements || []).map(r=>
       `${r.source} ${r.id} [${r.status}] ${r.text} — ${r.checks.map(c=>c.criterion+'/'+c.case).join(', ') || 'no required case'}`),
+    ...(review.coverage?.groups || []).map(g=>'Baseline — change: '+(g.change.join(', ') || 'none')+
+      ' · preserve: '+(g.preserve.join(', ') || 'none')+(g.contrasting?'':' · no contrasting answers')),
     ...(confidence ? ['Probe evidence — '+confidence.level,
       ...confidence.requirements.map(r=>r.id+' '+r.level+' — '+r.examples+' examples, '+r.detected+' variants detected'+
         (r.reasons.length?' · '+r.reasons.join(' · '):'')),
@@ -23,8 +25,8 @@ export function renderResult(value, format='markdown') {
   if(format==='json') return json(value);
   if(format==='jsonl') return JSON.stringify({kind:'result',...value})+'\n';
   if(Array.isArray(value.requirements) || value.confidence?.requirements) {
-    const {requirements,allowed_paths,out_of_scope,cases,confidence,...rest}=value;
-    const details=evidenceLines({requirements,allowed_paths,out_of_scope,confidence});
+    const {requirements,allowed_paths,out_of_scope,cases,confidence,coverage,...rest}=value;
+    const details=evidenceLines({requirements,allowed_paths,out_of_scope,confidence,coverage});
     for(const c of cases || []) details.push(c.criterion+'/'+c.case+'  '+JSON.stringify(c.input)+' → '+JSON.stringify(c.expected)+'  (baseline '+JSON.stringify(c.today)+')');
     value={...rest, evidence:'\n'+details.map(line=>'- '+line).join('\n')};
   }

@@ -48,6 +48,23 @@ export function challengeEdits({path,before,after,hunks}) {
   return edits;
 }
 
+// Describe the distinction without guessing the expected answer from the patch.
+export function missingExample(challenge) {
+  const missing=[];
+  for (const t of challenge?.trials || []) {
+    if (t.status!=='SURVIVED') continue;
+    const hint=t.kind==='pattern' ? (/leading/.test(t.operation) ? 'extra text before the match' : 'extra text after the match')
+      : t.kind==='boundary' ? 'a value exactly at the limit'
+      : t.kind==='logical' ? 'one condition true and the other false'
+      : t.kind==='arithmetic' ? 'unequal nonzero operands with different results'
+      : 'an input that needs the changed line';
+    missing.push('line '+t.line+' ('+(t.operation || t.kind)+'), try '+hint);
+  }
+  if (!missing.length) return;
+  return 'Which input and expected answer distinguish the surviving edits in '+challenge.path+'? '+missing.join('. ')+
+    '. Add the examples to a copy of the complete checks and rerun fix with --checks. Only approve equivalence if all surviving edits preserve the requested behavior.';
+}
+
 export function challengeResult(probes,proofs) {
   const rejected=[];
   for (const c of probes) {
@@ -88,10 +105,13 @@ export async function challengeProbes(run,{home,runner,signal,remaining}) {
       const snapshot=await sealCandidate(trial,temp);
       const proofs=await verify(trial,snapshot,runner,{home:temp,signal,deadline});
       const result=challengeResult(probes,proofs);
-      record.trials.push({kind,operation,line,digest:snapshot.source_digest,...result});
+      record.trials.push({kind,...(operation ? {operation} : {}),line,digest:snapshot.source_digest,...result});
       if (result.status==='UNMEASURED' || signal?.aborted) return record;
     }
     record.status='COMPLETE';
+    return record;
+  } catch {
+    // A later trial error cannot erase a survivor already observed.
     return record;
   } finally {
     if (worktree) await git(run.repo,'worktree','remove','--force',worktree).catch(()=>{});

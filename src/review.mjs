@@ -60,11 +60,12 @@ export async function buildReview(run) {
   return {schema_version:1,run_id:run.id,candidate:run.snapshot.source_digest,contract:run.contract_hash,outcome:outcomeOf(status),status,stale:stale||status==='STALE_EVIDENCE',
     ...(details.allowed_paths ? {allowed_paths:details.allowed_paths,out_of_scope:details.out_of_scope} : {}),
     ...(details.requirements ? {requirements:details.requirements} : {}),
+    ...(details.coverage ? {coverage:details.coverage} : {}),
     confidence:details.confidence,
     automated_checks:stale?'STALE':details.automated_checks,human_review:details.pending.length?'PENDING':'SATISFIED', approval_commands:blocked||stale?[]:details.pending.map(p=>`cstack approve ${run.id} --criterion ${p.criterion} --snapshot ${run.snapshot.source_digest} --note \"ACTUAL_HUMAN_REVIEW_NOTE\"`),
     journey:run.journey||[],human_review_wait:run.human_review_wait||null,request_recorded_at:run.request_recorded_at||run.created,verified_at:status==='VERIFIED'?run.verified_at||null:null,applied_at:run.delivery?.status==='APPLIED'?run.applied_at||null:null,accounting:accountingForRun(run.attempts),delivery:run.delivery?.status||'NOT_APPLIED',
     baseline:run.baseline,checks:run.contract.criteria.map(c=>({id:c.id,required:c.required,text:c.text,status:run.results[c.id]?.status||'NOT_RUN'})),
-    pending:details.pending,test_changes:details.test_changes,files,full_diff:full,next_actions:stale?['Resume to obtain current evidence.']:blocked?['Restore the out-of-scope files in the candidate and resume to recheck.']:details.pending.length?['Review the named protected changes; approval must come from a person.']:status==='VERIFIED'?['Inspect the patch and apply when delivery is authorized.']:['Inspect the run report before continuing.'],
+    pending:details.pending,test_changes:details.test_changes,files,full_diff:full,next_actions:stale?['Resume to obtain current evidence.']:blocked?['Restore the out-of-scope files in the candidate and resume to recheck.']:details.pending.length?details.pending.map(p=>p.reason):status==='VERIFIED'?['Inspect the patch and apply when delivery is authorized.']:['Inspect the run report before continuing.'],
     note:'Syntax labels describe changed text, not semantic correctness. Reading this report is not approval.'};
 }
 export function reviewMarkdown(r) {

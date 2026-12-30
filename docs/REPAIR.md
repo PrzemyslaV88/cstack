@@ -1,4 +1,4 @@
-# Repairing a bug with cStack 0.12
+# Repairing a bug with cStack 0.13
 
 Start in a clean Git checkout. A probe runs a command with a specific input and compares the result with an expected value.
 
@@ -40,6 +40,16 @@ Compare each line with its cases. For example, a test of `4 + 2` labelled `R2-mi
 
 For a single file, use a standalone sentence such as `Only edit calc.mjs.` or `For implementation edit only src/Module.ts.` The English forms `only edit`, `edit only`, `modify` and `change` accept simple relative filenames with an extension. Check the displayed allowed files before approval. For multiple files, paths with spaces or other wording, set [`allowed_paths`](CONTRACT.md#file-limits-schema-3) in your checks. If a repair includes an extra file, inspect the candidate, restore the unexpected changes there and resume to rerun verification.
 
+## What must keep working?
+
+For each command that exposes a bug, an automatic draft needs a separate example that already works and at least two different expected answers. An example can sit in another required criterion that uses the same command. A green test suite, an unrelated command, an optional check or a group carried over from an earlier repair cannot substitute for a new control.
+
+Read the `coverage.groups` rows in the plan. The `change` list names examples that failed on the original source. The `preserve` list names those that passed. cStack checks that split again before starting the repair. A different split stops the run so you can investigate an unstable example. The original inputs and expected answers stay frozen. Passing examples run again before acceptance.
+
+If a draft stops with `MISSING_PRESERVATION`, include a working neighbour for each failing command. For `MISSING_CONTRAST`, add a case on the other side of the decision. For example, a shipping rule might accept a parcel, reject a cancelled parcel and still accept a parcel described as a replacement for a cancelled item. Check that each answer follows your requirement. If the behavior is intentionally constant, supply the full expected behavior with `--checks`.
+
+A pair of answers shows that a command can distinguish outcomes. It cannot establish that every condition was understood. Read the individual checklist rows, especially where several items share a command.
+
 ## How strong are the checks?
 
 Suppose a rule accepts exactly the word `pay`. Tests for `pay` and `refund` can both pass even if the code also accepts `repay`. On a disposable copy, cStack removes the start constraint from `/^pay$/` and reruns the examples. If both still pass, the report marks this change `SURVIVED`. Adding `repay` and `payment` as refusals tests both ends of the word.
@@ -56,7 +66,24 @@ The overall rating takes the weakest row. A surviving variant limits the whole s
 
 After an eligible schema 3 `FIX` passes, cStack tries up to three changes on one edited JavaScript, TypeScript or Python implementation file. It can change a comparison, arithmetic or logical operator, remove an outer JavaScript regular expression boundary or restore one replaced line. Files under review, pre-existing edits and unsupported changes can leave the challenge unavailable. The probes run offline within the remaining active budget, with a 12-second limit for the trial checks. There is no extra model call. Trial code is discarded and never selected for delivery.
 
-Only a measured wrong answer counts as `DETECTED`. A crash or malformed response is unmeasured. An undetected edit may be equivalent on every input that matters. Review it before changing the checks. These ratings describe a small sample, carry no statistical probability and never change the acceptance criteria.
+Only a measured wrong answer counts as `DETECTED`. A crash or malformed response is unmeasured. Ratings describe a small sample and carry no statistical probability. A limited rating alone does not stop delivery.
+
+## When a deliberate edit survives
+
+With automatically drafted checks, a measured `SURVIVED` trial puts the repair in `NEEDS_MANUAL_VERIFICATION`, even with `--yes`. The result names each edit, the affected line and a way to distinguish it. The patch and apply commands stay blocked. A later incomplete trial cannot resolve a known survivor.
+
+For the word example above, copy the complete `acceptance.json` named in the result to a private file outside the repository. Keep all existing cases and add the two distinguishing inputs to the same boolean probe. Use the actual checklist prefix for your rule.
+
+```json
+[
+  {"id":"R1-prefix","stdin":"repay","expect_json":false},
+  {"id":"R1-suffix","stdin":"payment","expect_json":false}
+]
+```
+
+Run `cstack fix "Accept the exact word pay" --checks /path/to/extended.json` with your original goal and review the new plan. This starts a separate repair with your supplied checks. The old plan and its evidence remain unchanged. For supplied checks and `verify`, surviving edits remain advisory. Inspect the new trials to confirm the added examples actually catch the change.
+
+Sometimes the edit makes no difference. For example, an earlier equality check may already require the exact word. Only after a person has checked every survivor, record the reason using `cstack approve RUN_ID --criterion probe-equivalence --snapshot SHA256 --note "The earlier exact equality check already enforces both boundaries."` Use your actual findings. Run `cstack resume RUN_ID` to recheck the candidate. Approval applies only to that snapshot and contract. It cannot override a failed check.
 
 ## What carries over
 
@@ -92,7 +119,7 @@ On a Codex resume, cStack subtracts the preceding counter for the same thread. C
 
 `case_counts` compares required probe cases with the original code. The report names each case and shows progress by attempt. A case can pass once, then break again during a later edit. Retry feedback flags that loss separately. A missing, malformed or interrupted observation stays unmeasured. The overall outcome still depends on every required check and any pending review.
 
-For probe failures, the worker gets up to six failing examples with regressions first. On retry, cStack also names up to six measured passing cases, favouring IDs that share words with the failures. This hint adds no private inputs or passing outputs. The same thread can omit repeated instructions when the snapshot is unchanged. A fresh thread receives the objective and all task requirements. The report keeps the full verification record.
+For probe failures, the worker gets up to six failing examples with regressions first. On the first repair with automatic checks and on retries, cStack also names up to six measured passing cases, favouring IDs that share words with the failures. This hint adds no private inputs or passing outputs. The same thread can omit repeated instructions when the snapshot is unchanged. A fresh thread receives the objective and all task requirements. The report keeps the full verification record.
 
 For an evidence-based retry of the same task, cStack compares the sealed snapshots from the last attempt. It prioritises excerpts near the edited lines in up to three selected implementation files, after explicit trace locations. If no usable diff is available it keeps the normal excerpts. Existing limits of 2,000 bytes per file and 16,000 bytes of context still apply. Earlier requirements remain mandatory, even if their names are absent from the prompt.
 

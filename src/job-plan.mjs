@@ -1,32 +1,11 @@
 import {evidenceLines} from './cli-output.mjs';
-import {evidenceSummary} from './requirements.mjs';
+import {draftCoverage,evidenceSummary} from './requirements.mjs';
 import {nodeTestFiles} from './setup.mjs';
 import {workers,workerNames} from './workers.mjs';
-import {writeFile,readFile} from 'node:fs/promises';import {join,resolve} from 'node:path';import {repository} from './repository.mjs';import {validateProfile,storeProfile} from './project-profile.mjs';import {checkEnvironment} from './environment-plan.mjs';import {readJson,newOutputDirectory} from './artifacts.mjs';import {normalizeContract} from './contracts.mjs';import {captureOrigin} from './snapshot.mjs';import {observedCases,verifierIdentity} from './verification.mjs';import {analyzeTrace} from './stack-analysis.mjs';import {readTraceFile} from './analysis-report.mjs';import {requireThat,exactKeys,digestOf,json,dataHome,hash} from './util.mjs';
+import {writeFile,readFile} from 'node:fs/promises';import {join,resolve} from 'node:path';import {repository} from './repository.mjs';import {validateProfile,storeProfile} from './project-profile.mjs';import {checkEnvironment} from './environment-plan.mjs';import {readJson,newOutputDirectory} from './artifacts.mjs';import {normalizeContract} from './contracts.mjs';import {captureOrigin} from './snapshot.mjs';import {verifierIdentity} from './verification.mjs';import {analyzeTrace} from './stack-analysis.mjs';import {readTraceFile} from './analysis-report.mjs';import {requireThat,exactKeys,digestOf,json,dataHome,hash} from './util.mjs';
 const versions={plan:2,context:'evidence-v1',adapters:2,profile:2};
 // Host environment identity: sandbox, runtimes, dependency fingerprints and test runner versions.
 const environmentDigest=env=>digestOf({runner_identity:env.runner_identity,versions:env.versions,adapters:2});
-// Only automatic repair drafts promise a bug example and a preservation case.
-// Count individual required examples, even when a whole probe is marked FAIL.
-function draftProblem(criteria,results,retainedIds) {
-  const inputs=new Set();
-  let preserved=false, reproduced=false;
-  for(const c of criteria.filter(c=>c.required && c.kind==='probe')){
-    const observed=observedCases(results[c.id]);
-    for(const item of c.cases){
-      const input=JSON.stringify([c.argv,item.stdin]);
-      if(inputs.has(input)) return 'DUPLICATE_DRAFT_INPUT';
-      inputs.add(input);
-      if(!observed.has(item.id)) return 'UNMEASURED_DRAFT';
-      // Inherited examples must run but cannot substitute for either new example.
-      if(retainedIds.includes(c.id)) continue;
-      if(observed.get(item.id)) preserved=true;
-      else reproduced=true;
-    }
-  }
-  if(!reproduced) return 'FAILURE_NOT_REPRODUCED';
-  return preserved?null:'MISSING_PRESERVATION';
-}
 export async function createJobPlan({repo,profilePath,acceptancePath,goal,output,trace,sourceMode='clean',worker,home=dataHome(),signal,automaticDraft=false,retainedIds=[]}){
  const planningStart=performance.now(),planningAt=new Date().toISOString();
  const reader=await repository(repo),profile=await readJson(profilePath),acceptance=await readJson(acceptancePath);
@@ -43,10 +22,11 @@ export async function createJobPlan({repo,profilePath,acceptancePath,goal,output
  const error=Object.values(baseline.results).some(p=>['ERROR','STALE'].includes(p.status));
  const evidence=evidenceSummary(contract,draftIds,baseline.results);
  const missing=evidence.requirements?.some(row=>row.status==='MISSING');
- const problem=automaticDraft && reproduced && !error ? draftProblem(contract.criteria,baseline.results,retainedIds) : null;
+ if (automaticDraft) evidence.coverage=draftCoverage(contract.criteria,draftIds,baseline.results);
+ const problem=automaticDraft && reproduced && !error ? evidence.coverage.problem : null;
  const ready=!missing&&!problem&&!error&&baseline.status!=='ALREADY_SATISFIED'&&(contract.type!=='FIX'||reproduced||pendingManual);
  const code=error?'BASELINE_ERROR':missing?'MISSING_REQUIREMENT':baseline.status==='ALREADY_SATISFIED'?'ALREADY_SATISFIED':problem || (ready?'PLAN_READY':'FAILURE_NOT_REPRODUCED');
- const plan={schema_version:1,ready,code,...(draftIds?{draft_ids:draftIds}:{}),contract_digest:hash(json(contract)),profile_digest:digestOf(profile),environment_digest,origin:{root_id:baseline.origin.root_id,head:baseline.origin.head,ref:baseline.origin.ref,index_digest:baseline.origin.index_digest,inventory_digest:baseline.origin.inventory_digest,source_mode:sourceMode},
+ const plan={schema_version:1,ready,code,...(draftIds?{draft_ids:draftIds,coverage_digest:digestOf(evidence.coverage)}:{}),contract_digest:hash(json(contract)),profile_digest:digestOf(profile),environment_digest,origin:{root_id:baseline.origin.root_id,head:baseline.origin.head,ref:baseline.origin.ref,index_digest:baseline.origin.index_digest,inventory_digest:baseline.origin.inventory_digest,source_mode:sourceMode},
   worker:contract.worker,model:contract.model||'worker-default',reasoning:contract.reasoning,context_policy:contract.context.policy,versions,verifier_identity:await verifierIdentity(),baseline:contract.criteria.map(c=>({id:c.id,status:baseline.results[c.id]?.status||'NOT_RUN'})),next_action:ready?'Run this frozen plan with its exact digest.':code==='ALREADY_SATISFIED'?'Configured outcomes already pass; no fix or worker spend was demonstrated.':'Resolve the stated baseline/setup issue and create a new plan.'};
  const directory=await newOutputDirectory(output,[reader.root,baseline.worktree]);
  for(const [name,value] of [['plan.json',plan],['contract.json',contract],['profile.json',profile],['local.json',{root:reader.root,baseline_run:baseline.id,home:resolve(home)}],['journey.json',{phases:baseline.journey,plan_duration_ms:performance.now()-planningStart,setup_to_ready_plan_ms:null,note:'Separate setup invocation and unmeasured user time are not inferred.'}]])await writeFile(join(directory,name),json(value),{flag:'wx',mode:0o600});
@@ -61,13 +41,15 @@ export async function runJobPlan(path,expectedDigest,{home=dataHome(),signal,wor
  requireThat(['root_id','head','ref','index_digest','inventory_digest'].every(k=>origin[k]===plan.origin[k]),'Original project changed; create a new plan','PLAN_STALE');
  const env=await checkEnvironment(profile,{cwd:reader.root,signal});requireThat(environmentDigest(env)===plan.environment_digest&&await verifierIdentity()===plan.verifier_identity,'Verifier or environment changed','PLAN_STALE');
  const {beginRun,processRun}=await import('./core.mjs');const {commitRun,exportState}=await import('./store.mjs');const run=await beginRun({repo:reader.root,contract,home,draftIds:plan.draft_ids});
+ if(plan.coverage_digest)run.coverage_digest=plan.coverage_digest;
  if(fixId){run.fix_id=fixId;run.check_history=history;}
  run.plan_digest=expectedDigest;run.profile_digest=plan.profile_digest;run.project_profile=profile;commitRun(run,'plan_bound',{plan_digest:expectedDigest},home);await exportState(run,home);
  return processRun(run,{home,signal,worker,onEvent});
 }
 
 export function validateJobPlan(p){
- exactKeys(p,['schema_version','ready','code','contract_digest','profile_digest','environment_digest','origin','worker','model','reasoning','context_policy','versions','verifier_identity','baseline','draft_ids','next_action'],'job plan');
+ exactKeys(p,['schema_version','ready','code','contract_digest','profile_digest','environment_digest','origin','worker','model','reasoning','context_policy','versions','verifier_identity','baseline','draft_ids','coverage_digest','next_action'],'job plan');
+ if(p.coverage_digest!==undefined) requireThat(p.draft_ids && /^[a-f0-9]{64}$/.test(p.coverage_digest),'Invalid draft coverage digest');
  if(p.draft_ids!==undefined) requireThat(Array.isArray(p.baseline)&&Array.isArray(p.draft_ids)&&p.draft_ids.every(id=>typeof id==='string'&&p.baseline.some(c=>c.id===id)),'Invalid draft criteria');
  requireThat(p.schema_version===1&&typeof p.ready==='boolean'&&typeof p.code==='string'&&typeof p.next_action==='string','Invalid job plan');
  for(const key of ['contract_digest','profile_digest','environment_digest','verifier_identity'])requireThat(/^[a-f0-9]{64}$/.test(p[key]),'Invalid plan digest');
